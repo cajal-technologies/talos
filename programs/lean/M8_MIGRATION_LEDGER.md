@@ -8,8 +8,8 @@ Tracks migration of legacy `TerminatesWith env` theorems to
 - All three packages build clean under `--wfail`. Zero `sorry`.
 - 6 programs migrated to `SmallStep.TerminatesWith`.
 - Both equivalence proofs ported to `SmallStep.ObservationallyEquivOn`.
-- `SwapElements/Spec.lean` retains legacy theorems (see Deferred).
-- `import Interpreter.Wasm.Wp` remains only in `SwapElements/Spec.lean`.
+- `SwapElements/Spec.lean` fully migrated to small-step.
+- `import Interpreter.Wasm.Wp` is no longer present in any `programs/lean/` file.
 
 ## Completed
 
@@ -43,9 +43,16 @@ Tracks migration of legacy `TerminatesWith env` theorems to
 - These are now unregistered proof milestones: the supported partial/total
   distinction applies to a public export contract, not to four implementation
   variants, and `swap_elements_alias` is not an export.
-- The single public `SwapElementsSpec` under `@[spec_of "rust-exported"]`
-  remains the export contract.
 - TWP proofs in `SwapSepLogic.lean` for all 5 functions (both distinct and alias).
+- `func4_store_terminatesWith_array`: whole-array TWP adequacy theorem;
+  observes `Mem.readWords64` over the full slice (the `∀k` clause).
+- `func4_initialStore_terminatesWith_array`: public bridge; takes the module's
+  initial store with array pre-written at `ptr`, no Iris witnesses required from
+  caller.
+- `Spec.lean` fully migrated to `Input`/`Output`/`args`/`result`/`Runs`/
+  `SwapElementsSpec`/`swap_elements_correct` following NumIntegerOpt3 pattern;
+  all legacy `TerminatesWith env «module»` theorems (`func2_swap` … `func4_swap`)
+  and the old WP imports removed.
 
 ### SwapElementsOpt3
 
@@ -72,7 +79,7 @@ NumIntegerOpt3, RustU64, RustU64Tests, RustArray, RustArrayTests, TotalVariation
 
 | Item | Reason |
 |---|---|
-| `SwapElements/Spec.lean` legacy | The public `SwapElementsSpec` is still stated with the big-step `TerminatesWith env` and proved there by `swap_elements_correct` through the `Wp` layer; moving it to `SmallStep.TerminatesWith` changes the registered statement. M9 cleanup. |
+| ~~`SwapElements/Spec.lean` legacy~~ | Resolved in M8: Spec.lean fully migrated to small-step. |
 | FloatMinmax | Stub (`True`), spec never written. |
 | Near layer (2,996 lines) | Blocked on `wp_callHost` (module-linking). |
 | SwapElementsOpt3 whole-array observation | The small-step `SwapOptEquiv` observes only the two swapped elements; the retired big-step theorem observed the whole caller array (`Mem.words64 ptr len.toNat`). Restoring it needs both builds' store-level adequacy theorems re-derived with a parametric per-element `pointsTo_u64` footprint for the unswapped words plus a `Mem.words64` reconstruction. Documented in `SwapElementsOpt3/Equivalence.lean`. |
