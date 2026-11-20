@@ -9,7 +9,7 @@ failure, so no contract that promises a normal return holds for it.
 `Project.Mergesort.Spec` established the shape for that case: a normal
 return, with the allocator's `talos.oom` trap admitted as the alternative.
 The byte-level form below, where a normal return writes exactly the expected
-bytes, is the one `Project.RustVec.Spec` writes out.
+bytes, is the one `Project.RustVec.Spec` and `Project.RustHashMap.Spec` use.
 
 Two shapes carry that alternative.  `PartiallyRuns` and `WritesOrOOM`
 classify every finite terminal execution and do not assert termination.

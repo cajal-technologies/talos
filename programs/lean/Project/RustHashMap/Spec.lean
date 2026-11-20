@@ -15,16 +15,21 @@ and `CodeLib.RustStd.HashMap.Codec`.
 
 Borsh writes a map as an entry count and then the entries sorted by key, so
 the bytes depend only on the content of the map and not on where the hash
-function put each key.  That makes the encoding canonical, so the two exports
-that write a map back out have exact contracts like the three that write a
-scalar.  On the way in, borsh accepts entries in any order and keeps
-the last value of a repeated key, so the header count and what `map_len`
-writes can differ; `HashMap.ofEntries` is that step in the model.
+function put each key (`hashMap_bytes_eq_of_perm`).  That makes the encoding
+canonical, so the two exports that write a map back out have exact contracts
+like the three that write a scalar.  On the way in, borsh accepts entries in
+any order and keeps the last value of a repeated key, so the header count and
+what `map_len` writes can differ; `HashMap.ofEntries` is that step in the
+model.
 
-The hasher's `RandomState` seed is a constant of the wasm target: the module
-imports no source of randomness (`module_imports`), so every run of an export
-on the same input is the same execution.  The seed fixes where keys land in
-the table, but only the sort makes the written bytes independent of it.
+The hasher's `RandomState` seed is not a constant.  In this module, built with
+rustc 1.95.0 for `wasm32-unknown-unknown`, the two seed words are addresses of
+the run: the address of a stack byte and the address of a fresh one-byte
+allocation.  The first word then goes up by one at each construction of a
+`RandomState`.  What does hold is determinism: the module imports no source of
+randomness (`module_imports`), so every run of an export on the same input is
+the same execution.  The seed fixes where keys land in the table, and only the
+sort makes the written bytes independent of it.
 
 `borsh::from_slice` rejects trailing bytes, so an input is accepted only when
 it is exactly one encoded value.  Every rejection writes nothing.  A `None`
@@ -64,7 +69,7 @@ theorem universal_env_satisfies :
 
 /-! ## Run shape
 
-Every Talos stdio program shares these two shapes, so they live in
+The two shapes are not specific to this module, so they live in
 `CodeLib.StdioContract` rather than here.  The two names below fix
 the module, which is the only part a contract adds. -/
 
@@ -315,7 +320,9 @@ without it the three pairs would come back in the order they arrived.
 The mirror of this check is `borsh_layout_matches_the_lean_model` in
 `programs/rust/rust_hash_map/src/lib.rs`, which asserts the same 29 bytes
 against real borsh.  Both sides name the same literal, so the model and the
-crate are pinned to each other and not only to themselves.
+crate are pinned to each other and not only to themselves.  The two halves are
+not checked in the same place: the build checks this theorem, and CI runs the
+build, but no CI job runs `cargo test`, so the Rust half is a local check.
 The proof evaluates by `cbv`: `sortByKey` is `List.mergeSort`, which is
 well-founded recursion, so `decide +kernel` does not reduce it. -/
 theorem insert_output_sorts :
@@ -324,6 +331,18 @@ theorem insert_output_sorts :
           [2, 0, 0, 0, 20, 0, 0, 0] ++ [1, 0, 0, 0, 10, 0, 0, 0])
       = [0] ++ [3, 0, 0, 0] ++ [1, 0, 0, 0, 10, 0, 0, 0] ++
           [2, 0, 0, 0, 20, 0, 0, 0] ++ [3, 0, 0, 0, 30, 0, 0, 0] := by cbv
+
+/-- The bytes of a map depend only on its entries, not on their order: two
+entry lists with the same entries and distinct keys are written as the same
+bytes.  Whatever order the table holds the entries in, the output is one byte
+string. -/
+theorem hashMap_bytes_eq_of_perm {l m : HashMap.Map UInt32 UInt32}
+    (hnodup : HashMap.NodupKeys l) (hperm : l.Perm m) :
+    Borsh.hashMap WordCodec.u32le WordCodec.u32le l =
+      Borsh.hashMap WordCodec.u32le WordCodec.u32le m :=
+  Borsh.hashMap_eq_of_perm (fun _ _ _ => UInt32.le_trans)
+    (fun a b => UInt32.le_total a b) (fun _ _ => UInt32.le_antisymm)
+    WordCodec.u32le WordCodec.u32le hnodup hperm
 
 /-! ## Contract readers
 
