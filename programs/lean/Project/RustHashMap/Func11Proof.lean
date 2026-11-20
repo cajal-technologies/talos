@@ -1047,7 +1047,7 @@ private theorem twp_asc_loop [WasmSmallStepGS hlc Universal.State]
         iexact HRest
       · -- WAT 2673 to 2686: the run goes on
         have hstep : keyAt pairs (j - 1) ≤ keyAt pairs j :=
-          UInt32.le_of_not_lt hdrop
+          UInt32.not_lt.mp hdrop
         have hnew : ∀ m, m + 1 < j + 1 →
             keyAt pairs m ≤ keyAt pairs (m + 1) := by
           intro m hm
@@ -2051,7 +2051,7 @@ theorem func11_correct_of [WasmSmallStepGS hlc Universal.State]
           SortPost v pairs sp (sortDepth len.toNat) iprop(emp)
             callerLocals stack code arity remainder controls calls s E
             Φ))
-        hplen rfl hroom (by omega) (UInt32.le_of_not_lt hdesc)
+        hplen rfl hroom (by omega) (UInt32.not_lt.mp hdesc)
         (by
           intro r3 r4 r5 r6 r7 r8
           iintro ⟨Hp, Hr, Hs, Hb, Hc⟩

@@ -300,7 +300,7 @@ theorem PartInv_step {pk : UInt32} {orig : List (UInt32 × UInt32)}
           rw [hg', gapNext, ite_eq_left hc] at hf
           omega
         rw [hf, hentry1g, hx, ← keyAt]
-        exact UInt32.le_of_not_lt hge
+        exact UInt32.not_lt.mp hge
       · have hf1 : g' = g + 1 := by omega
         rw [hentry1 g' (by omega), ← keyAt]
         exact h.highs g' (by omega) (by omega)
@@ -370,7 +370,7 @@ theorem PartInv_high (h : PartInv pk orig hv A g n)
       omega
     rw [keyAt, hig, entryAt_set_self A (by
       have h1 := h.gapLt; have h2 := h.cursor; omega) hv]
-    exact UInt32.le_of_not_lt hflag
+    exact UInt32.not_lt.mp hflag
   · rw [keyAt, entryAt_set_ne A (fun hc => hig hc.symm) hv, ← keyAt]
     refine h.highs i ?_ (by omega)
     rw [splitIndex] at hi
