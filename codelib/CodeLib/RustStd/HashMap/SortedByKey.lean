@@ -9,7 +9,7 @@ proof of the sort must end with a statement about key order.  This module
 names that statement once.
 
 `SortedByKey` is `List.Pairwise` of `fun a b => a.1 <= b.1`.  The relation
-is `<=` and not `<` because `Table.eq_of_perm_of_pairwise` asks for `<=`.
+is `<=` and not `<` because `HashMap.eq_of_perm_of_pairwise` asks for `<=`.
 On a list with distinct keys the two agree, so nothing is lost.
 
 The one theorem a caller wants is `eq_sortByKey_of_perm_of_sorted`.  It
@@ -87,7 +87,7 @@ the `sortByKey` that `Project.RustHashMap.Spec` names. -/
 theorem eq_sortByKey_of_perm_of_sorted {l out : List (UInt32 × UInt32)}
     (hn : NodupKeys l) (hp : out.Perm l) (hs : SortedByKey out) :
     out = sortByKey l :=
-  Table.eq_of_perm_of_pairwise (fun _ _ => UInt32.le_antisymm) out
+  HashMap.eq_of_perm_of_pairwise (fun _ _ => UInt32.le_antisymm) out
     (sortByKey l) hs (sortedByKey_sortByKey l) (nodupKeys_of_perm hp hn)
     (hp.trans (sortByKey_perm l).symm)
 

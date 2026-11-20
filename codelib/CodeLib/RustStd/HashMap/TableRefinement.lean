@@ -2377,38 +2377,6 @@ theorem wf_ofEntries (hash : K → UInt64) (es : List (K × V)) (hn : es.length 
     show max (0 + es.length) (0 + 1) * 8 / 7 ≤ 2 ^ 31
     omega
 
-omit [BEq K] [LawfulBEq K] in
-/-- Two key-sorted lists with the same entries and distinct keys are equal. -/
-theorem eq_of_perm_of_pairwise [LE K] (hanti : ∀ a b : K, a ≤ b → b ≤ a → a = b) :
-    ∀ (l₁ l₂ : List (K × V)), l₁.Pairwise (fun a b => a.1 ≤ b.1) →
-      l₂.Pairwise (fun a b => a.1 ≤ b.1) → NodupKeys l₁ → l₁.Perm l₂ → l₁ = l₂
-  | [], _, _, _, _, hp => hp.nil_eq
-  | x :: l₁, l₂, h1, h2, hn, hp => by
-    obtain ⟨s, r, rfl⟩ := List.append_of_mem (hp.subset List.mem_cons_self)
-    have hp' : l₁.Perm (s ++ r) := (hp.trans List.perm_middle).cons_inv
-    rcases s with _ | ⟨y, s'⟩
-    · rw [List.nil_append] at hp' ⊢
-      rw [eq_of_perm_of_pairwise hanti l₁ r h1.of_cons h2.of_cons
-        (List.nodup_cons.1 hn).2 hp']
-    · exfalso
-      have hy : y ∈ l₁ := hp'.symm.subset (List.mem_append_left _ List.mem_cons_self)
-      have hxy : x.1 ≤ y.1 := (List.pairwise_cons.1 h1).1 y hy
-      rw [List.cons_append] at h2
-      have hyx : y.1 ≤ x.1 :=
-        (List.pairwise_cons.1 h2).1 x (List.mem_append_right _ List.mem_cons_self)
-      have heq : y.1 = x.1 := hanti _ _ hyx hxy
-      exact (List.nodup_cons.1 hn).1 (List.mem_map.2 ⟨y, hy, heq⟩)
-
-omit [BEq K] [LawfulBEq K] in
-/-- The sort of a list with distinct keys is the sort of each permutation. -/
-theorem sortByKey_eq_of_perm [LE K] [DecidableRel (α := K) (· ≤ ·)]
-    (htrans : ∀ a b c : K, a ≤ b → b ≤ c → a ≤ c) (htotal : ∀ a b : K, a ≤ b ∨ b ≤ a)
-    (hanti : ∀ a b : K, a ≤ b → b ≤ a → a = b) {l m : List (K × V)} (hn : NodupKeys l)
-    (hp : l.Perm m) : sortByKey l = sortByKey m :=
-  eq_of_perm_of_pairwise hanti _ _ (pairwise_sortByKey htrans htotal l)
-    (pairwise_sortByKey htrans htotal m) (nodupKeys_sortByKey hn)
-    ((sortByKey_perm l).trans (hp.trans (sortByKey_perm m).symm))
-
 /-! ### The export shapes
 
 Each export of the crate builds the map with `from_iter`, does one
