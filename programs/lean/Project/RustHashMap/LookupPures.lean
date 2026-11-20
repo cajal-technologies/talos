@@ -263,9 +263,14 @@ theorem compressWasm_eq (k0w k1w : UInt64) (key : UInt32) :
     exact or_lengthByte_eq_xor hkey
   have hconst : (8098989879002948979 : UInt64)
       = 0x7465646279746573 ^^^ 0x0400000000000000 := by decide
+  have hfold : ∀ x : UInt64,
+      288230376151711744 ^^^ (8387220255154660723 ^^^ x)
+        = 8098989879002948979 ^^^ x := by
+    intro x
+    rw [← UInt64.xor_assoc, hconst, UInt64.xor_comm 8387220255154660723]
   unfold compressWasm compress SipHash.round init
-  simp only [hor, hconst]
-  simp
+  simp only [hor]
+  simp [hfold]
 
 /-- The `i64` run of the two lookup bodies. -/
 def inlineHash (k0w k1w : UInt64) (key : UInt32) : UInt64 :=

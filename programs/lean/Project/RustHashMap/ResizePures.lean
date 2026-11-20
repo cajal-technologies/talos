@@ -92,7 +92,7 @@ theorem xor_eq_zero_iff (x y : UInt64) : x ^^^ y = 0 ↔ x = y := by
     have hb := congrArg (fun n => Nat.testBit n i) h'
     simp only [Nat.testBit_xor, Nat.zero_testBit] at hb
     cases hx : x.toNat.testBit i <;> cases hy : y.toNat.testBit i <;>
-      rw [hx, hy] at hb <;> first | rfl | simp at hb
+      rw [hx, hy] at hb <;> simp at hb
   · intro h
     subst h
     apply UInt64.toNat_inj.mp
