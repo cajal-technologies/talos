@@ -53,7 +53,7 @@ theorem serialize_append (codec : WordCodec W) (xs ys : List W) :
     codec.serialize (xs ++ ys) = codec.serialize xs ++ codec.serialize ys := by
   simp [serialize]
 
-@[simp] theorem u32le_width : u32le.width = 4 := rfl
+attribute [simp] u32le_width
 
 @[simp] theorem u32le_serialize_length (values : List UInt32) :
     (u32le.serialize values).length = 4 * values.length := by
