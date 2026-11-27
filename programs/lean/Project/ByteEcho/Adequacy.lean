@@ -440,7 +440,7 @@ theorem afterSize_terminatesWithOutcome (input : List UInt8) :
   · exact entryGlobals_agree input
   · change 0 < 1
     decide
-  · intro hlc gs
+  · intro hlc gs legacyPages
     iintro ⟨Hheap, _Hglobals, Hmodule, Henv, Hhost⟩
     ihave Hmodule' : runtimeModuleOwn ⟨0⟩ Project.ByteEcho.module $$ [Hmodule]
     · rw [← afterSizeConfig_entry input, ← afterSizeConfig_currentModule input]
