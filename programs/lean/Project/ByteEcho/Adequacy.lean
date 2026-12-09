@@ -41,31 +41,31 @@ theorem byte_echo_zeroArgument :
     ZeroArgumentExport Project.ByteEcho.module "byte_echo" := by
   decide +kernel
 
-def entryInitialStore (b : UInt8) : Store Universal.State :=
+def entryInitialStore (input : List UInt8) : Store Universal.State :=
   { (Project.ByteEcho.module.initialStore : Store Universal.State) with
-    host := Universal.State.ofInput [b] }
+    host := Universal.State.ofInput input }
 
 private def entryInstance : ModuleInstance Universal.State :=
   { module := Project.ByteEcho.module
     host := Universal.envFor Project.ByteEcho.module }
 
-def entryStore (b : UInt8) : MachineStore Universal.State :=
+def entryStore (input : List UInt8) : MachineStore Universal.State :=
   { runtime := { instances := #[entryInstance], entry := ⟨0⟩ }
-    wasm := entryInitialStore b }
+    wasm := entryInitialStore input }
 
-def entryConfig (b : UInt8) : Config Universal.State :=
+def entryConfig (input : List UInt8) : Config Universal.State :=
   { expr := .running
       { locals := ⟨[], [.i32 0], []⟩
         code := Project.ByteEcho.func0
         resultArity := 0
         callerRemainder := [] }
-    store := entryStore b }
+    store := entryStore input }
 
-theorem startConfig_eq (b : UInt8) :
+theorem startConfig_eq (input : List UInt8) :
     startConfig? (Universal.envFor Project.ByteEcho.module)
       Project.ByteEcho.module "byte_echo"
-      (Universal.State.ofInput [b]) =
-      some (entryConfig b) := by
+      (Universal.State.ofInput input) =
+      some (entryConfig input) := by
   rfl
 
 /-! ## The allocator, up to and including `memory.size` -/
@@ -134,18 +134,18 @@ def afterSizeExpr : Expr Universal.State := .running
     control := [allocInnerFrame, allocOuterFrame]
     calls := [entryCallFrame] }
 
-def afterSizeConfig (b : UInt8) : Config Universal.State :=
+def afterSizeConfig (input : List UInt8) : Config Universal.State :=
   { expr := afterSizeExpr
-    store := entryStore b }
+    store := entryStore input }
 
 private abbrev entryMemory : Mem :=
   (Project.ByteEcho.module.initialStore : Store Universal.State).mem
 
-private theorem entryStore_module (b : UInt8) :
-    (entryStore b).runtime.currentModule = Project.ByteEcho.module := rfl
+private theorem entryStore_module (input : List UInt8) :
+    (entryStore input).runtime.currentModule = Project.ByteEcho.module := rfl
 
-private theorem entryStore_mem (b : UInt8) :
-    (entryStore b).wasm.mem = entryMemory := rfl
+private theorem entryStore_mem (input : List UInt8) :
+    (entryStore input).wasm.mem = entryMemory := rfl
 
 private theorem entryMemory_pages : entryMemory.pages = 17 := by
   decide +kernel
@@ -157,9 +157,9 @@ private theorem entryMemory_cursor :
 /-- The store-preserving prefix, as an explicit trace of authoritative steps:
 the wrapper's no-op pre-allocation hook, the allocator's arithmetic guards and
 cursor read, and its `memory.size` probe.  No step writes the store, so the
-input byte is never inspected. -/
-theorem prefix_steps (b : UInt8) :
-    ∃ trace, Steps (entryConfig b) trace (afterSizeConfig b) := by
+input is never inspected. -/
+theorem prefix_steps (input : List UInt8) :
+    ∃ trace, Steps (entryConfig input) trace (afterSizeConfig input) := by
   apply Exists.intro
   simp only [entryConfig, afterSizeConfig, Project.ByteEcho.func0]
   -- `call 4`: the pre-allocation hook, whose body is `return`
@@ -207,22 +207,22 @@ theorem prefix_steps (b : UInt8) :
   rw [entryStore_module, entryStore_mem, entryMemory_pages]
   exact Steps.refl _
 
-@[local simp] theorem afterSizeConfig_entry (b : UInt8) :
-    (afterSizeConfig b).store.runtime.entry = ⟨0⟩ := by rfl
+@[local simp] theorem afterSizeConfig_entry (input : List UInt8) :
+    (afterSizeConfig input).store.runtime.entry = ⟨0⟩ := by rfl
 
-@[local simp] theorem afterSizeConfig_entry_id (b : UInt8) :
-    (afterSizeConfig b).store.runtime.entry.id = 0 := by rfl
+@[local simp] theorem afterSizeConfig_entry_id (input : List UInt8) :
+    (afterSizeConfig input).store.runtime.entry.id = 0 := by rfl
 
-@[local simp] theorem afterSizeConfig_currentModule (b : UInt8) :
-    (afterSizeConfig b).store.runtime.currentModule =
+@[local simp] theorem afterSizeConfig_currentModule (input : List UInt8) :
+    (afterSizeConfig input).store.runtime.currentModule =
       Project.ByteEcho.module := by rfl
 
-@[local simp] theorem afterSizeConfig_currentHost (b : UInt8) :
-    (afterSizeConfig b).store.runtime.currentHost =
+@[local simp] theorem afterSizeConfig_currentHost (input : List UInt8) :
+    (afterSizeConfig input).store.runtime.currentHost =
       Universal.envFor Project.ByteEcho.module := by rfl
 
-@[local simp] theorem afterSizeConfig_host (b : UInt8) :
-    (afterSizeConfig b).store.wasm.host = Universal.State.ofInput [b] := by rfl
+@[local simp] theorem afterSizeConfig_host (input : List UInt8) :
+    (afterSizeConfig input).store.wasm.host = Universal.State.ofInput input := by rfl
 
 /-! ## Physical resources at the split point -/
 
@@ -266,29 +266,29 @@ private theorem cursorHeap_below_heapBase :
   rw [entryCursorBytes_length] at h
   exact h.mono (by decide)
 
-private theorem entryHeap_facts (b : UInt8) :
-    heapAgreesWithMem entryHeap (storeResolve (afterSizeConfig b).store) ∧
+private theorem entryHeap_facts (input : List UInt8) :
+    heapAgreesWithMem entryHeap (storeResolve (afterSizeConfig input).store) ∧
       heapAddressesInBounds entryHeap
-        (storeResolve (afterSizeConfig b).store) := by
+        (storeResolve (afterSizeConfig input).store) := by
   have hcursor := insertFreshPhysicalBytes_facts
     (∅ : WasmHeapMap (Option UInt8))
-    (storeResolve (afterSizeConfig b).store) entryMemory allocatorCursor 4
+    (storeResolve (afterSizeConfig input).store) entryMemory allocatorCursor 4
     (by rfl) (heapAgreesWithMem_empty _) (heapAddressesInBounds_empty _)
     (by decide) (by decide)
   exact insertFreshPhysicalBytes_facts entryCursorHeap
-    (storeResolve (afterSizeConfig b).store) entryMemory heapBase 1
+    (storeResolve (afterSizeConfig input).store) entryMemory heapBase 1
     (by rfl) hcursor.1 hcursor.2 (by decide) (by decide)
 
-private theorem entryGlobals_agree (b : UInt8) :
-    globalHeapAgrees entryGlobals (afterSizeConfig b).store.wasm.globals := by
+private theorem entryGlobals_agree (input : List UInt8) :
+    globalHeapAgrees entryGlobals (afterSizeConfig input).store.wasm.globals := by
   intro index value hget
   unfold entryGlobals at hget
   rw [get?_empty] at hget
   contradiction
 
-private theorem entryHost_eq (b : UInt8) :
-    Universal.State.ofInput [b] =
-      ({ stdio := { input := [b], output := [] }
+private theorem entryHost_eq (input : List UInt8) :
+    Universal.State.ofInput input =
+      ({ stdio := { input := input, output := [] }
          random := default
          oom := { raised := false } } : Universal.State) := by
   rfl
@@ -318,17 +318,17 @@ private theorem Streams_public [WasmSmallStepGS hlc Universal.State]
   exact ⟨rfl, rfl⟩
 
 private theorem initialResources [WasmSmallStepGS hlc Universal.State]
-    (b : UInt8) :
+    (input : List UInt8) :
     (([∗map] address ↦ value ∈ entryHeap,
         pointsTo (GF := WasmHeapGF Universal.State) (H := WasmHeapMap)
           address (DFrac.own 1) value) ∗
       runtimeModuleOwn ⟨0⟩ Project.ByteEcho.module ∗
       hostEnvOwn 0 (Universal.envFor Project.ByteEcho.module) ∗
-      hostStateOwn (Universal.State.ofInput [b])) ⊢
+      hostStateOwn (Universal.State.ofInput input)) ⊢
       RuntimeContext ∗
       pointsTo_u32 0 allocatorCursor 0 ∗
       Project.ByteEcho.Contracts.ByteSlice heapBase [0] ∗
-      Streams [b] [] false := by
+      Streams input [] false := by
   iintro ⟨Hheap, Hmodule, Henv, Hhost⟩
   ihave HallocatedSplit := insertFreshBytes_bigSep_pointsToBytes
     entryCursorHeap heapBase entryAllocatedBytes cursorHeap_below_heapBase
@@ -345,10 +345,10 @@ private theorem initialResources [WasmSmallStepGS hlc Universal.State]
         u32Byte 0 3] = [0, 0, 0, 0] := by decide
     rw [hbytes, ← entryBytes_values.1]
     iexact HcursorBytes
-  ihave Hstreams : Streams [b] [] false $$ [Hhost]
+  ihave Hstreams : Streams input [] false $$ [Hhost]
   · unfold Streams Project.Mergesort.Representations.Streams
     iexists default
-    rw [← entryHost_eq b]
+    rw [← entryHost_eq input]
     iexact Hhost
   isplitl [Hmodule Henv]
   · unfold RuntimeContext
@@ -364,27 +364,27 @@ private theorem initialResources [WasmSmallStepGS hlc Universal.State]
       iexact Hallocated
   · iexact Hstreams
 
-def entryPost (b : UInt8) (outcome : ObservableOutcome)
+def entryPost (input : List UInt8) (outcome : ObservableOutcome)
     (store : MachineStore Universal.State) : Prop :=
-  outcome = .done [] ∧ store.wasm.host.stdio.output = [b]
+  outcome = .done [] ∧ store.wasm.host.stdio.output = input.take 1
 
 private abbrev irisEntryPost [WasmSmallStepGS hlc Universal.State]
-    (b : UInt8) : ObservableOutcome → HeapIProp :=
+    (input : List UInt8) : ObservableOutcome → HeapIProp :=
   fun outcome => iprop(∀ (store : MachineStore Universal.State)
       (observations : List StepKind),
     stateInterp (GF := WasmHeapGF Universal.State) store 0 observations 0 -∗
-      ⌜entryPost b outcome store⌝)
+      ⌜entryPost input outcome store⌝)
 
 /-- Total WP from the split point: the allocator sees enough pages, commits
 its cursor, returns `heapBase`, and the driver suffix takes over. -/
 private theorem twp_afterSize [WasmSmallStepGS hlc Universal.State]
-    (b : UInt8) : iprop(
+    (input : List UInt8) : iprop(
       RuntimeContext ∗
       pointsTo_u32 0 allocatorCursor 0 ∗
       Project.ByteEcho.Contracts.ByteSlice heapBase [0] ∗
-      Streams [b] [] false) ⊢
-      WP (afterSizeConfig b).expr @ Stuckness.NotStuck; ⊤
-        [{ irisEntryPost b }] := by
+      Streams input [] false) ⊢
+      WP (afterSizeConfig input).expr @ Stuckness.NotStuck; ⊤
+        [{ irisEntryPost input }] := by
   iintro ⟨Hruntime, Hcursor, Hallocated, Hstreams⟩
   isimp only [RuntimeContext] at Hruntime
   icases Hruntime with ⟨Hmodule, Henv⟩
@@ -414,7 +414,7 @@ private theorem twp_afterSize [WasmSmallStepGS hlc Universal.State]
   ihave Hruntime : RuntimeContext $$ [Hmodule Henv]
   · unfold RuntimeContext; iframe Hmodule Henv
   have Hsuffix := Project.ByteEcho.DriverProof.twp_afterAlloc (hlc := hlc)
-    (s := .NotStuck) (E := ⊤) (Phi := irisEntryPost b) b 0
+    (s := .NotStuck) (E := ⊤) (Phi := irisEntryPost input) input 0
   simp only [Project.ByteEcho.DriverProof.afterAllocExpr] at Hsuffix
   iapply Hsuffix
   isplitl [Hruntime]
@@ -425,60 +425,60 @@ private theorem twp_afterSize [WasmSmallStepGS hlc Universal.State]
   · iexact Hstreams
   iintro Hruntime Hstreams
   iintro %store %observations Hstate
-  ihave Hfields := Streams_public [] [b] false $$ Hstreams
+  ihave Hfields := Streams_public (input.drop 1) (input.take 1) false $$ Hstreams
   ispecialize Hfields $$ %store %observations
   ihave %hfields := Hfields $$ Hstate
   ipureintro
   exact ⟨rfl, hfields.1⟩
 
-theorem afterSize_terminatesWithOutcome (b : UInt8) :
-    TerminatesWithOutcome (afterSizeConfig b) (entryPost b) := by
+theorem afterSize_terminatesWithOutcome (input : List UInt8) :
+    TerminatesWithOutcome (afterSizeConfig input) (entryPost input) := by
   apply wasm_smallStep_heap_globals_runtime_host_store_terminatesWithOutcome
-      (config := afterSizeConfig b) entryHeap entryGlobals (entryPost b)
-  · exact (entryHeap_facts b).1
-  · exact (entryHeap_facts b).2
-  · exact entryGlobals_agree b
+      (config := afterSizeConfig input) entryHeap entryGlobals (entryPost input)
+  · exact (entryHeap_facts input).1
+  · exact (entryHeap_facts input).2
+  · exact entryGlobals_agree input
   · change 0 < 1
     decide
   · intro hlc gs
     iintro ⟨Hheap, _Hglobals, Hmodule, Henv, Hhost⟩
     ihave Hmodule' : runtimeModuleOwn ⟨0⟩ Project.ByteEcho.module $$ [Hmodule]
-    · rw [← afterSizeConfig_entry b, ← afterSizeConfig_currentModule b]
+    · rw [← afterSizeConfig_entry input, ← afterSizeConfig_currentModule input]
       iexact Hmodule
     ihave Henv' : hostEnvOwn 0 (Universal.envFor Project.ByteEcho.module) $$
         [Henv]
-    · rw [← afterSizeConfig_entry_id b, ← afterSizeConfig_currentHost b]
+    · rw [← afterSizeConfig_entry_id input, ← afterSizeConfig_currentHost input]
       iexact Henv
-    ihave Hhost' : hostStateOwn (Universal.State.ofInput [b]) $$ [Hhost]
-    · rw [← afterSizeConfig_host b]
+    ihave Hhost' : hostStateOwn (Universal.State.ofInput input) $$ [Hhost]
+    · rw [← afterSizeConfig_host input]
       iexact Hhost
-    iapply twp_afterSize b
-    iapply initialResources b
+    iapply twp_afterSize input
+    iapply initialResources input
     iframe Hheap Hmodule' Henv' Hhost'
 
-theorem entry_terminatesWithOutcome (b : UInt8) :
-    TerminatesWithOutcome (entryConfig b) (entryPost b) := by
-  obtain ⟨prefixTrace, hprefix⟩ := prefix_steps b
+theorem entry_terminatesWithOutcome (input : List UInt8) :
+    TerminatesWithOutcome (entryConfig input) (entryPost input) := by
+  obtain ⟨prefixTrace, hprefix⟩ := prefix_steps input
   obtain ⟨trace, outcome, store, hsteps, hpost⟩ :=
-    afterSize_terminatesWithOutcome b
+    afterSize_terminatesWithOutcome input
   exact ⟨_, outcome, store, hprefix.trans hsteps, hpost⟩
 
-theorem entry_terminates (b : UInt8) :
-    TerminatesWith (entryConfig b)
+theorem entry_terminates (input : List UInt8) :
+    TerminatesWith (entryConfig input)
       (fun values store => values = [] ∧
-        store.wasm.host.stdio.output = [b]) := by
+        store.wasm.host.stdio.output = input.take 1) := by
   obtain ⟨trace, outcome, store, hsteps, hpost⟩ :=
-    entry_terminatesWithOutcome b
+    entry_terminatesWithOutcome input
   rcases hpost with ⟨rfl, houtput⟩
   exact ⟨trace, [], store, hsteps, rfl, houtput⟩
 
 theorem entry_adequacy : Project.ByteEcho.Spec.ByteEchoSpec := by
-  rintro ⟨b⟩
-  refine ⟨b, ?_, rfl⟩
+  intro input
+  refine ⟨input.take 1, ?_, rfl⟩
   unfold Project.ByteEcho.Spec.Runs Project.ByteEcho.Spec.args
     Project.ByteEcho.Spec.result Universal.RunsExport RunsExportWith
-  refine ⟨entryConfig b, ?_, entry_terminates b⟩
+  refine ⟨entryConfig input, ?_, entry_terminates input⟩
   rw [startExportConfig?_ofHost_zero byte_echo_zeroArgument]
-  exact startConfig_eq b
+  exact startConfig_eq input
 
 end Project.ByteEcho.Adequacy

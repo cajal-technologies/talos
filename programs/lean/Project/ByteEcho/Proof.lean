@@ -3,8 +3,9 @@ import Project.ByteEcho.Adequacy
 /-!
 # Correctness of the compiled byte echo
 
-The public theorem is the total adequacy result: the export reads its one
-input byte into a freshly allocated buffer and writes exactly that byte back.
+The public theorem is the total adequacy result: for every input stream the
+export reads at most one byte into a freshly allocated buffer and writes back
+exactly the bytes it read, so its output is `input.take 1`.
 -/
 
 namespace Project.ByteEcho.Proof

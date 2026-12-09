@@ -9,8 +9,9 @@ set_option maxHeartbeats 0
 The generated allocator is discharged in `Adequacy.lean`.  This file starts
 immediately after the allocator has returned the one-byte buffer to the
 exported body, and proves the rest of the driver with total Iris WP: the
-buffer is zeroed, one byte is read into it, the read count is compared with
-`1`, the byte is written back, and the no-op deallocator returns.
+buffer is zeroed, at most one byte is read into it, the read count is compared
+with `1`, the byte is written back only if one was read, and the no-op
+deallocator returns.
 -/
 
 namespace Project.ByteEcho.DriverProof
@@ -140,17 +141,55 @@ private theorem func4_index :
     Project.ByteEcho.module.funcs[4]? = some Project.ByteEcho.func4Def := by
   rfl
 
+/-- After the echo block: the no-op deallocator call and the return
+(`releaseBody`, unfolded). -/
+private theorem twp_release
+    [WasmSmallStepGS hlc Universal.State]
+    {s : Stuckness} {E : CoPset} {Phi : ObservableOutcome → HeapIProp} :
+    iprop(RuntimeContext ∗ (RuntimeContext -∗ Phi (.done []))) ⊢
+      WP (.running
+        ⟨⟨[], [.i32 heapBase], []⟩,
+          [.localGet 0, .const 1, .const 1, .call 7, .ret], 0, [],
+          [outerFrame], []⟩ :
+          Expr Universal.State) @ s; E [{ Phi }] := by
+  iintro ⟨Hruntime, Hfinal⟩
+  iapply twp_localGet rfl
+  iapply twp_const
+  iapply twp_const
+  isimp only [RuntimeContext] at Hruntime
+  icases Hruntime with ⟨Hmodule, Henv⟩
+  iapply Wasm.SmallStep.twp_call Project.ByteEcho.module 7
+      Project.ByteEcho.func4Def (by decide) func4_index $$ Hmodule
+  iintro Hmodule
+  simp only [Function.toLocals, Function.numParams, Project.ByteEcho.func4Def,
+    Project.ByteEcho.func4, List.length_cons, List.length_nil, zero_add,
+    Nat.reduceAdd, List.take_succ_cons, List.take_nil, List.reverse_cons,
+    List.reverse_nil, List.nil_append, List.cons_append, List.map_nil,
+    List.drop_succ_cons, List.drop_nil]
+  iapply Wasm.SmallStep.twp_returnFromCallFallthrough $$ Hmodule
+  iintro Hmodule
+  simp only [List.take_zero, List.nil_append]
+  iapply twp_returnFromFunction
+  simp only [List.take_zero, List.nil_append]
+  iapply Wasm.SmallStep.twp_outcome_done
+  ihave Hruntime : RuntimeContext $$ [Hmodule Henv]
+  · unfold RuntimeContext
+    iframe
+  iapply Hfinal $$ Hruntime
+
+
 /-- Total correctness of the suffix beginning immediately after the
-allocator's return. -/
+allocator's return: the export writes the first input byte, if there is one. -/
 theorem twp_afterAlloc
     [WasmSmallStepGS hlc Universal.State]
-    (b oldByte : UInt8) {s : Stuckness} {E : CoPset}
+    (input : List UInt8) (oldByte : UInt8) {s : Stuckness} {E : CoPset}
     {Phi : ObservableOutcome → HeapIProp} :
     iprop(
       RuntimeContext ∗
       Project.ByteEcho.Contracts.ByteSlice heapBase [oldByte] ∗
-      Streams [b] [] false ∗
-      (RuntimeContext -∗ Streams [] [b] false -∗ Phi (.done []))) ⊢
+      Streams input [] false ∗
+      (RuntimeContext -∗ Streams (input.drop 1) (input.take 1) false -∗
+        Phi (.done []))) ⊢
       WP afterAllocExpr @ s; E [{ Phi }] := by
   iintro ⟨Hruntime, Hslice, Hstreams, Hfinal⟩
   simp only [afterAllocExpr, afterAllocBody, releaseBody, List.cons_append,
@@ -191,7 +230,7 @@ theorem twp_afterAlloc
   iapply twp_const
   have Hread := Project.ByteEcho.HostProof.func5_correct (hlc := hlc)
       (ptr := heapBase) (requested := 1)
-      (buffer := [0]) (input := [b]) (output := []) (raised := false)
+      (buffer := [0]) (input := input) (output := []) (raised := false)
       (callerLocals := ⟨[], [.i32 heapBase], []⟩)
       (stack := [])
       (code := echoBody.drop 3)
@@ -213,11 +252,25 @@ theorem twp_afterAlloc
   · ipureintro
     decide
   iintro Hruntime Hstreams Hbuffer %_hcount
-  have hcount : min (UInt32.toNat 1) [b].length = 1 := by simp
+  unfold ResumeWP resumeExpr Project.Mergesort.Contracts.resumeExpr
+  rcases input with _ | ⟨b, rest⟩
+  · -- empty input: the read returns `0` and the write is skipped
+    simp only [List.length_nil, Nat.min_zero, List.cons_append,
+      List.nil_append]
+    iapply twp_const
+    iapply twp_ne (result := 1) (by decide)
+    iapply twp_brIf (by decide) (by rfl)
+    simp only [List.take_zero, List.nil_append]
+    iapply twp_release
+    iframe Hruntime
+    iintro Hruntime
+    iapply Hfinal $$ Hruntime
+    simp only [List.drop_nil, List.take_nil]
+    iexact Hstreams
+  have hcount : min (UInt32.toNat 1) (b :: rest).length = 1 := by simp
   isimp only [hcount, List.drop_one, List.tail_cons, List.take_one,
     List.head?_cons, Option.toList_some, List.drop_nil, List.append_nil,
     List.take_succ_cons, List.take_zero] at Hstreams Hbuffer
-  unfold ResumeWP resumeExpr Project.Mergesort.Contracts.resumeExpr
   simp only [hcount, List.cons_append, List.nil_append]
   iapply twp_const
   iapply twp_ne (result := 0) (by decide)
@@ -226,7 +279,7 @@ theorem twp_afterAlloc
   iapply twp_const
   have Hwrite := Project.ByteEcho.HostProof.func6_correct (hlc := hlc)
       (ptr := heapBase) (requested := 1)
-      (bytes := [b]) (input := []) (output := []) (raised := false)
+      (bytes := [b]) (input := rest) (output := []) (raised := false)
       (callerLocals := ⟨[], [.i32 heapBase], []⟩)
       (stack := []) (code := [])
       (arity := 0) (remainder := [])
@@ -251,28 +304,12 @@ theorem twp_afterAlloc
   simp only [List.nil_append]
   iapply twp_exitControl (by rfl)
   simp only [List.take_zero, List.nil_append]
-  iapply twp_localGet rfl
-  iapply twp_const
-  iapply twp_const
-  isimp only [RuntimeContext] at Hruntime
-  icases Hruntime with ⟨Hmodule, Henv⟩
-  iapply Wasm.SmallStep.twp_call Project.ByteEcho.module 7
-      Project.ByteEcho.func4Def (by decide) func4_index $$ Hmodule
-  iintro Hmodule
-  simp only [Function.toLocals, Function.numParams, Project.ByteEcho.func4Def,
-    Project.ByteEcho.func4, List.length_cons, List.length_nil, zero_add,
-    Nat.reduceAdd, List.take_succ_cons, List.take_nil, List.reverse_cons,
-    List.reverse_nil, List.nil_append, List.cons_append, List.map_nil,
-    List.drop_succ_cons, List.drop_nil]
-  iapply Wasm.SmallStep.twp_returnFromCallFallthrough $$ Hmodule
-  iintro Hmodule
-  simp only [List.take_zero, List.nil_append]
-  iapply twp_returnFromFunction
-  simp only [List.take_zero, List.nil_append]
-  iapply Wasm.SmallStep.twp_outcome_done
-  ihave Hruntime : RuntimeContext $$ [Hmodule Henv]
-  · unfold RuntimeContext
-    iframe
-  iapply Hfinal $$ Hruntime Hstreams
+  iapply twp_release
+  iframe Hruntime
+  iintro Hruntime
+  iapply Hfinal $$ Hruntime
+  simp only [List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
+    List.take_zero]
+  iexact Hstreams
 
 end Project.ByteEcho.DriverProof
