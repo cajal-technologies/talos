@@ -24,6 +24,7 @@ import Project.Xor.Spec
 import Project.Mergesort.Spec
 import Project.Mergesort.Representations
 import Project.Mergesort.Contracts
+import Project.Mergesort.StdioImports
 import Project.Mergesort.OutcomeInfrastructure
 import Project.Mergesort.ContractProofs
 import Project.Mergesort.DriverProof
