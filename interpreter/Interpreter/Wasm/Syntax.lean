@@ -772,6 +772,13 @@ structure ElementSegment where
   passive segments (which otherwise share `tableIdx = none`, `offset = none`). -/
   declarative : Bool := false
   funcs    : List (Option Nat) := []
+  /-- Source types of the `ref.null` items in `funcs`, which records only
+  that an item is null: `(ref.null extern)` is `ref null extern`. Kept for
+  validation, like `offsetType`, so that a `funcref` segment holding a null
+  `externref` is still rejected. Validation checks each type against the
+  segment's type; the list need not line up with the `none` entries of
+  `funcs`. Defaults to empty. -/
+  nullItemTypes : List ValueType := []
   /-- For GC element segments (GC proposal) whose items are constant
   expressions (`(item i32.const N ref.i31)`, `struct.new`, …), the parsed
   const-expr program per item. Evaluated at instantiation by

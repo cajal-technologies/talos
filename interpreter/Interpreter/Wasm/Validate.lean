@@ -327,7 +327,8 @@ def Instruction.checkTableSegmentRefs
       else if elementIndex ≥ m.elementSegmentCount then
         .error "unknown element segment"
       else .ok ()
-  | .elemDrop elementIndex =>
+  | .elemDrop elementIndex
+  | .gc (.arrayNewElem _ elementIndex) | .gc (.arrayInitElem _ elementIndex) =>
       if elementIndex ≥ m.elementSegmentCount then
         .error "unknown element segment"
       else .ok ()
@@ -729,12 +730,22 @@ def Module.resolveHeapType (m : Module) : GcHeapType → GcHeapType
       | none => .named name
   | heap => heap
 
+/-- Whether type index `index` names a function type, with or without a GC
+definition (hand-built modules may fill only `types`). -/
+def Module.concreteIsFunc (m : Module) (index : Nat) : Bool :=
+  match m.gcComposite? index with
+  | some (.func _) => true
+  | some _ => false
+  | none => (m.types[index]?).isSome
+
 def Module.heapSubtype (m : Module) (actual expected : GcHeapType) : Bool :=
   let actual := m.resolveHeapType actual
   let expected := m.resolveHeapType expected
   if actual == expected then true else
   match actual, expected with
   | .noFunc, .func | .noExtern, .extern | .noExn, .exn => true
+  -- `nofunc` is below every function type.
+  | .noFunc, .concrete index => m.concreteIsFunc index
   | .noneT, .any | .noneT, .eq | .noneT, .i31
   | .noneT, .structT | .noneT, .arrayT | .noneT, .concrete _ => true
   | .i31, .eq | .i31, .any => true
@@ -772,24 +783,48 @@ def Module.vtCompat (m : Module) (actual expected : ValueType) : Bool :=
             m.heapSubtype actualHeap expectedHeap
       | _, _ => false
 
+/-- Whether a heap type is a function type declared only in `types`. Hand-built
+modules may fill only `types`, and `heapSubtype` consults `gcTypes` alone, so it
+cannot relate such a type to anything but itself. Decoded modules fill both
+tables, so for them this never holds. -/
+def Module.typesOnlyFunc (m : Module) (heap : GcHeapType) : Bool :=
+  match m.resolveHeapType heap with
+  | .concrete index => (m.gcComposite? index).isNone && (m.types[index]?).isSome
+  | _ => false
+
+/-- Whether a heap type is a concrete function type, with or without a GC
+definition. -/
+def Module.concreteFuncHeap (m : Module) (heap : GcHeapType) : Bool :=
+  match m.resolveHeapType heap with
+  | .concrete index => m.concreteIsFunc index
+  | _ => false
+
+/-- `actual <: expected` for a reference that is stored into a table, an array or
+an element segment, or called through a table. This is `vtCompat`, except for a
+function type declared only in `types` (`Module.typesOnlyFunc`). Such a type is
+known to be a function type, so it is a subtype of `func`, but its exact
+relation to another concrete function type is not recorded. That relation is
+accepted rather than rejected without evidence. -/
+def Module.storedRefCompat (m : Module) (actual expected : ValueType) : Bool :=
+  m.vtCompat actual expected ||
+    match actual.reference?, expected.reference? with
+    | some (actualNullable, actualHeap), some (expectedNullable, expectedHeap) =>
+        (!actualNullable || expectedNullable) &&
+          ((m.typesOnlyFunc actualHeap &&
+              (m.resolveHeapType expectedHeap == .func || m.concreteFuncHeap expectedHeap)) ||
+            (m.typesOnlyFunc expectedHeap && m.concreteFuncHeap actualHeap))
+    | _, _ => false
+
 /-- `call_indirect` and `return_call_indirect` select their callee from a
 table, so that table's element type must match `funcref`
 (`table.elemType <: ref null func`). Checked for every instruction, like the
 reference checks above, so the partial stack checker cannot skip it. A missing
-table is reported by `Instruction.checkFunctionRefs`.
-
-A concrete element type with no GC definition but an entry in `types` is a
-function type (hand-built modules may fill only `types`); `heapSubtype`
-consults only `gcTypes`, so that case is accepted here explicitly. -/
+table is reported by `Instruction.checkFunctionRefs`. -/
 def Instruction.checkIndirectCallTable (m : Module) : Instruction → Except String Unit
   | .callIndirect _ tableIndex | .returnCallIndirect _ tableIndex =>
       match m.tableDecl? tableIndex with
       | some table =>
-          let typesOnlyFunc := match table.elemType.reference? with
-            | some (_, .concrete index) =>
-                (m.gcComposite? index).isNone && (m.types[index]?).isSome
-            | _ => false
-          if typesOnlyFunc || m.vtCompat table.elemType .funcref then .ok ()
+          if m.storedRefCompat table.elemType .funcref then .ok ()
           else .error "type mismatch"
       | none => .ok ()
   | _ => .ok ()
@@ -962,6 +997,21 @@ def Value.toValueType : Value → ValueType
 def GlobalDecl.valueType (global : GlobalDecl) : ValueType :=
   global.declaredType.getD global.init.toValueType
 
+/-- An element segment's declared element type. Hand-built segments that leave
+it `none` are `funcref` segments (see `ElementSegment.elemType`). -/
+def ElementSegment.valueType (segment : ElementSegment) : ValueType :=
+  segment.elemType.getD .funcref
+
+/-- The static type of `ref.func functionIndex`, `(ref $t)` for the function's
+type `$t`, when that type is known. Imports, and functions declared without a
+type index, record no type index. Their reference is some `(ref $t)` too, below
+`(ref func)` but unknown, so it is left unchecked: `(ref func)` would reject
+storing it where `$t` fits. `straightSig` then returns `none`, so the stack
+checker gives up on the enclosing body, as for any instruction it does not
+model; as a segment item it is checked by `Module.unknownFuncRefCompat`. -/
+def Module.refFuncType? (m : Module) (functionIndex : Nat) : Option ValueType :=
+  (m.funcTypeIdx? functionIndex).map fun typeIndex => .ref false (.concrete typeIndex)
+
 /-- Scalar load/store signature once the selected memory's address width is
 known. The operand list is top-of-stack first, matching `straightSig`. -/
 def Instruction.scalarMemorySig
@@ -1131,11 +1181,7 @@ def Instruction.straightSig (m : Module) (locals : List ValueType)
   | .refNull staticType => some ([], [staticType])
   | .refNullExtern staticType => some ([], [staticType])
   | .refNullExn staticType => some ([], [staticType])
-  | .refFunc functionIndex =>
-      some ([], [
-        match m.funcTypeIdx? functionIndex with
-        | some typeIndex => .ref false (.concrete typeIndex)
-        | none => .funcref])
+  | .refFunc functionIndex => (m.refFuncType? functionIndex).map fun type => ([], [type])
   | .tableInit tableIndex _ =>
     (m.tableDecl? tableIndex).map fun table =>
       ([.i32, .i32, table.addressType], [])
@@ -1218,6 +1264,17 @@ def Instruction.straightSig (m : Module) (locals : List ValueType)
       some
         ([.i32, .i32, .ref true (.concrete sourceType), .i32,
           .ref true (.concrete destinationType)], [])
+    -- `array.fill $t`: [array, offset, value, length], the value unpacked.
+    | .arrayFill t =>
+      (m.arrayElem? t).map fun ft =>
+        ([.i32, ft.storage.vt, .i32, .ref true (.concrete t)], [])
+    -- The element segment's type is checked by `checkElementTypes`.
+    | .arrayNewElem t _ =>
+      (m.arrayElem? t).map fun _ =>
+        ([.i32, .i32], [.ref false (.concrete t)])
+    | .arrayInitElem t _ =>
+      (m.arrayElem? t).map fun _ =>
+        ([.i32, .i32, .i32, .ref true (.concrete t)], [])
     | _ => none
   | operation =>
     m.memory.bind fun memory =>
@@ -1773,6 +1830,108 @@ def Module.checkValueTypeIndices (m : Module) : Except String Unit := do
       for instruction in segment.offsetExpr.allInstrs do
         m.checkValueTypeRefs instruction.valueTypeRefs
 
+/-! ### Element types of bulk table and array instructions
+
+`table.copy`, `table.init`, `array.new_elem` and `array.init_elem` move
+references into a table or an array without inspecting them: the machine copies
+them verbatim, and `array.init_elem` does not consult its array type at all.
+Only validation keeps a table's or an array's contents within its declared
+element type, so each instruction requires its source's element type to match
+its destination's:
+
+* `table.copy x y`: table `y`'s element type `<:` table `x`'s;
+* `table.init x y`: segment `y`'s element type `<:` table `x`'s;
+* `array.new_elem t y`, `array.init_elem t y`: segment `y`'s element type `<:`
+  array `t`'s element type.
+
+Likewise every item of an element segment must match the segment's declared
+type. Subtyping is `Module.storedRefCompat`. -/
+
+/-- Whether some `(ref $t)`, for a function type `$t` that is not recorded, may be
+stored where `expected` is: `expected` is a function reference type. Against a
+concrete function type the answer is unknown, so it is accepted. -/
+def Module.unknownFuncRefCompat (m : Module) (expected : ValueType) : Bool :=
+  match expected.reference? with
+  | some (_, heap) => m.resolveHeapType heap == .func || m.concreteFuncHeap heap
+  | none => false
+
+/-- Whether a segment's plain items fit `segmentType`: a `ref.func f` item has
+`f`'s type (`Module.refFuncType?`, or some function type when that is not
+recorded), and a `ref.null` item the type the decoder retained.
+Constant-expression items (`exprs`) are typed by `Module.checkConstProgram`. -/
+def ElementSegment.plainItemsFit (m : Module) (segment : ElementSegment)
+    (segmentType : ValueType) : Bool :=
+  segment.funcs.all (fun
+    | none => true
+    | some functionIndex =>
+        match m.refFuncType? functionIndex with
+        | some itemType => m.storedRefCompat itemType segmentType
+        | none => m.unknownFuncRefCompat segmentType) &&
+  segment.nullItemTypes.all (m.storedRefCompat · segmentType)
+
+/-- Check the element types of a bulk table or array instruction. Checked for
+every instruction, like the reference checks above, so the partial stack
+checker cannot skip it. Missing tables and segments are reported by
+`Instruction.checkTableSegmentRefs`, a missing array type by the GC immediate
+check in `Module.validate`. -/
+def Instruction.checkElementTypes (m : Module) :
+    Instruction → Except String Unit
+  | .tableCopy destinationTableIndex sourceTableIndex =>
+      match m.tableDecl? destinationTableIndex, m.tableDecl? sourceTableIndex with
+      | some destination, some source =>
+          if m.storedRefCompat source.elemType destination.elemType then .ok ()
+          else .error "type mismatch"
+      | _, _ => .ok ()
+  | .tableInit tableIndex elementIndex =>
+      match m.tableDecl? tableIndex, m.elements[elementIndex]? with
+      | some table, some segment =>
+          if m.storedRefCompat segment.valueType table.elemType then .ok ()
+          else .error "type mismatch"
+      | _, _ => .ok ()
+  | .gc (.arrayNewElem typeIndex elementIndex)
+  | .gc (.arrayInitElem typeIndex elementIndex) =>
+      match m.arrayElem? typeIndex, m.elements[elementIndex]? with
+      | some element, some segment =>
+          if m.storedRefCompat segment.valueType element.storage.vt then .ok ()
+          else .error "type mismatch"
+      | _, _ => .ok ()
+  | _ => .ok ()
+
+theorem Instruction.checkElementTypes_tableCopy_ok
+    {m : Module} {destinationTableIndex sourceTableIndex : Nat}
+    {destination source : TableDecl}
+    (h : (Instruction.tableCopy destinationTableIndex sourceTableIndex).checkElementTypes m
+      = .ok ())
+    (hdestination : m.tableDecl? destinationTableIndex = some destination)
+    (hsource : m.tableDecl? sourceTableIndex = some source) :
+    m.storedRefCompat source.elemType destination.elemType = true := by
+  simp only [Instruction.checkElementTypes, hdestination, hsource] at h
+  split at h <;> simp_all
+
+theorem Instruction.checkElementTypes_tableInit_ok
+    {m : Module} {tableIndex elementIndex : Nat}
+    {table : TableDecl} {segment : ElementSegment}
+    (h : (Instruction.tableInit tableIndex elementIndex).checkElementTypes m = .ok ())
+    (htable : m.tableDecl? tableIndex = some table)
+    (hsegment : m.elements[elementIndex]? = some segment) :
+    m.storedRefCompat segment.valueType table.elemType = true := by
+  simp only [Instruction.checkElementTypes, htable, hsegment] at h
+  split at h <;> simp_all
+
+theorem Instruction.checkElementTypes_arrayElem_ok
+    {m : Module} {typeIndex elementIndex : Nat} {operation : Instruction}
+    {element : FieldType} {segment : ElementSegment}
+    (hoperation :
+      operation = .gc (.arrayNewElem typeIndex elementIndex) ∨
+      operation = .gc (.arrayInitElem typeIndex elementIndex))
+    (h : operation.checkElementTypes m = .ok ())
+    (helement : m.arrayElem? typeIndex = some element)
+    (hsegment : m.elements[elementIndex]? = some segment) :
+    m.storedRefCompat segment.valueType element.storage.vt = true := by
+  rcases hoperation with rfl | rfl <;>
+    simp only [Instruction.checkElementTypes, helement, hsegment] at h <;>
+    split at h <;> simp_all
+
 /-- A table's declared limits must be in range for its address type, and its
 minimum size may not exceed its declared maximum. Decoded modules already have
 in-range limits (the parser bounds them); the 32-bit range check guards
@@ -1855,7 +2014,8 @@ def Module.validate (m : Module) : Except String Unit := do
       | none => pure ()
       | some index =>
           if (m.funcSig? index).isNone then throw "unknown function"
-    let segmentType := segment.elemType.getD .funcref
+    let segmentType := segment.valueType
+    if !segment.plainItemsFit m segmentType then throw "type mismatch"
     for expression in segment.exprs do
       m.checkConstProgram expression segmentType
     match segment.offset with
@@ -1865,7 +2025,7 @@ def Module.validate (m : Module) : Except String Unit := do
           | throw "unknown table"
         let some table := m.tableDecl? tableIndex
           | throw "unknown table"
-        if !m.vtCompat segmentType table.elemType then throw "type mismatch"
+        if !m.storedRefCompat segmentType table.elemType then throw "type mismatch"
         let addressType := table.addressType
         match segment.offsetType with
         | some sourceType =>
@@ -1928,6 +2088,7 @@ def Module.validate (m : Module) : Except String Unit := do
       i.checkLocalRefs (f.params.length + f.locals.length)
       i.checkFunctionRefs m
       i.checkIndirectCallTable m
+      i.checkElementTypes m
       i.checkSimdImmediates
       i.checkSelectAnnotation
       match i with
@@ -1935,7 +2096,7 @@ def Module.validate (m : Module) : Except String Unit := do
         match m.structField? t fld with
         | some ft => if !ft.isMut then throw "immutable field"
         | none    => throw "unknown type"
-      | .gc (.arraySet t) =>
+      | .gc (.arraySet t) | .gc (.arrayFill t) | .gc (.arrayInitElem t _) =>
         match m.arrayElem? t with
         | some ft => if !ft.isMut then throw "immutable array"
         | none    => throw "unknown type"
