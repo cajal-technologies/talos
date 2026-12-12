@@ -442,8 +442,8 @@ wasm 2.0 (`funcref`, `externref`), `exnref` and the SIMD `v128` map to
 their own constructor; the GC abstract reference types (`anyref`,
 `eqref`, `i31ref`, `structref`, `arrayref`, `nullref`) map to the
 nullable `ValueType.ref` form over the matching `GcHeapType`.
-`nullfuncref` / `nullexternref` collapse onto `funcref` / `externref`,
-which already carry their own null. -/
+`nullfuncref` / `nullexternref` / `nullexnref` map to the nullable bottom
+types `nofunc` / `noextern` / `noexn`. -/
 private def atomToValueType? : String → Option Wasm.ValueType
   | "i32"       => some .i32
   | "i64"       => some .i64
@@ -459,8 +459,9 @@ private def atomToValueType? : String → Option Wasm.ValueType
   | "structref" => some (.ref true .structT)
   | "arrayref"  => some (.ref true .arrayT)
   | "nullref"   => some (.ref true .noneT)
-  | "nullfuncref"   => some .funcref
-  | "nullexternref" => some .externref
+  | "nullfuncref"   => some (.ref true .noFunc)
+  | "nullexternref" => some (.ref true .noExtern)
+  | "nullexnref"    => some (.ref true .noExn)
   | _     => none
 
 private def isNullFuncrefHeapType (ht : String) : Bool :=
@@ -698,6 +699,18 @@ private def refNullInstr (types : Array TypeEntry) (ht : String) : Wasm.Instruct
     | some (.struct _) | some (.array _) => .gc (.refNullAny staticType)
     | _ => .refNull staticType
   else .unreachable
+
+/-- The source type of an element item `(ref.null ht)`, `(ref null ht)`, as
+`refNullInstr` types the instruction. The item itself is stored as a bare
+null in `ElementSegment.funcs`; this type is kept for validation. -/
+private def nullItemType? : Sexpr → Option Wasm.ValueType
+  | .atom ht => some (.ref true (atomToHeapType ht))
+  | _ => none
+
+/-- Whether an element item is a bare function index (`$f`, `0`). -/
+private def isAtom : Sexpr → Bool
+  | .atom _ => true
+  | .list _ => false
 
 private def dropTrailingLabel : List Sexpr → List Sexpr
   | .atom a :: r => if startsWith a "$" then r else .atom a :: r
@@ -2780,6 +2793,7 @@ private def parseTableDecl (funcIds : NameMap) (tableIdx : Nat)
       | .atom "func" :: rest => rest
       | _ => items
     let mut funcs : List (Option Nat) := []
+    let mut nullItemTypes : List Wasm.ValueType := []
     for it in items do
       match it with
       | .atom s =>
@@ -2788,15 +2802,20 @@ private def parseTableDecl (funcIds : NameMap) (tableIdx : Nat)
       | .list [.atom "ref.func", .atom s] =>
         let i ← resolveFuncRef funcIds s
         funcs := funcs ++ [some i]
-      | .list [.atom "ref.null", _] => funcs := funcs ++ [none]
+      | .list [.atom "ref.null", ht] =>
+        funcs := funcs ++ [none]
+        nullItemTypes := nullItemTypes ++ (nullItemType? ht).toList
       | _ => .error "(table funcref (elem ...)): expected func reference"
     let n := funcs.length
     let segment : Wasm.ElementSegment :=
       { tableIdx := some tableIdx
         offset := some 0
         offsetType := some (if is64 then .i64 else .i32)
-        elemType := some .funcref
-        funcs := funcs }
+        -- A list of bare function indices abbreviates `func x*`, whose items
+        -- are never null: `(ref func)`, as for `(elem func …)`.
+        elemType := some (if items.all isAtom then .ref false .func else .funcref)
+        funcs := funcs
+        nullItemTypes := nullItemTypes }
     .ok ({ min := n, max := some n, elemType := .funcref, is64 },
       some segment)
   | [.atom min, .atom elemTy] =>
@@ -2917,24 +2936,32 @@ private def parseElemSegment (ctx : Ctx)
     | _ => pure ()
   | _ => pure ()
   let mut elemType : Option Wasm.ValueType := some .funcref
+  let mut typed := true
   match rest with
-  | .atom "func"      :: r => elemType := some .funcref; rest := r
+  -- `func` introduces a list of function indices, whose items are never null:
+  -- the segment has type `(ref func)`, which `funcref` would widen.
+  | .atom "func"      :: r => elemType := some (.ref false .func); rest := r
   | .atom "funcref"   :: r => elemType := some .funcref; rest := r
   | .atom "externref" :: r => elemType := some .externref; rest := r
   -- GC managed-reference element-type keyword (GC proposal): the items are
   -- constant expressions. Only consume `rest` when this atom really is such
   -- a keyword — otherwise it is the first funcref item (e.g. `$f0`), which
-  -- the item loop below must still see.
+  -- the item loop below must still see. The keyword's own type is kept:
+  -- validation checks it against the table or array the segment fills.
   | .atom t :: r =>
     if t == "i31ref" || t == "anyref" || t == "eqref"
        || t == "structref" || t == "arrayref" || t == "nullref" then
-      isGc := true; elemType := some .anyref; rest := r
+      isGc := true; elemType := atomToValueType? t; rest := r
+    else typed := false
   -- List type form `(ref null? ht)`: GC when `ht` is a managed heap type.
   | .list (.atom "ref" :: inner) :: r =>
     if elemRefIsGc inner then isGc := true
     elemType := some (listToValueType (.atom "ref" :: inner))
     rest := r
-  | _ => pure ()
+  | _ => typed := false
+  -- With no element type, the items are bare function indices, the
+  -- abbreviation of `func x*`: the segment has type `(ref func)`.
+  if !typed && rest.all isAtom then elemType := some (.ref false .func)
   if isDeclarative then
     offset := none; offsetExprPresent := false; offsetExpr := []
   if isGc then
@@ -2956,6 +2983,7 @@ private def parseElemSegment (ctx : Ctx)
         offsetExpr := offsetExpr }
     return segment
   let mut funcs : List (Option Nat) := []
+  let mut nullItemTypes : List Wasm.ValueType := []
   for it in rest do
     match it with
     | .atom s =>
@@ -2964,20 +2992,24 @@ private def parseElemSegment (ctx : Ctx)
     | .list [.atom "ref.func", .atom s] =>
       let i ← resolveFuncRef funcIds s
       funcs := funcs ++ [some i]
-    | .list [.atom "ref.null", _] => funcs := funcs ++ [none]
+    | .list [.atom "ref.null", ht] =>
+      funcs := funcs ++ [none]
+      nullItemTypes := nullItemTypes ++ (nullItemType? ht).toList
     | .list (.atom "item" :: inner) =>
       match inner with
       | [.atom "ref.func", .atom s]
       | [.list [.atom "ref.func", .atom s]] =>
         let i ← resolveFuncRef funcIds s
         funcs := funcs ++ [some i]
-      | [.atom "ref.null", _]
-      | [.list [.atom "ref.null", _]] => funcs := funcs ++ [none]
+      | [.atom "ref.null", ht]
+      | [.list [.atom "ref.null", ht]] =>
+        funcs := funcs ++ [none]
+        nullItemTypes := nullItemTypes ++ (nullItemType? ht).toList
       | _ => .error "elem: unsupported (item ...) form"
     | _ => .error "elem: unsupported entry"
   .ok
     { tableIdx, offset, offsetType, offsetExprPresent, elemType,
-      declarative := isDeclarative, funcs,
+      declarative := isDeclarative, funcs, nullItemTypes,
       offsetExpr }
 
 /-- Parse the `(param …)` / `(result …)` / `(type N)` forms inside the

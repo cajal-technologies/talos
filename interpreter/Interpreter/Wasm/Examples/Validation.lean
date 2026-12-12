@@ -1741,4 +1741,406 @@ theorem validator_accepts_local_set_in_unreachable_code :
     validationSucceeds validLocalSetInUnreachableCodeValidationModule = true := by
   decide +kernel
 
+/-! ### Element types of bulk table and array instructions
+
+`table.copy x y` needs table `y`'s element type to match table `x`'s;
+`table.init`, `array.new_elem` and `array.init_elem` need the segment's element
+type to match the table's or the array's; `array.fill` needs its value to match
+the array's element type. Every item of an element segment must match the
+segment's declared type. `array.fill` and `array.init_elem` write into the
+array, so it must be mutable. -/
+
+def invalidTableCopyElementTypeValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    tables := [{ min := 10 }, { min := 10, elemType := .externref }] }
+
+/-- A table of a concrete function type copies into a `funcref` table, but not
+the other way round. -/
+def validTableCopyIntoSupertypeValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    types := [{}]
+    gcTypes := [{ comp := .func {} }]
+    tables := [{ min := 10 }, { min := 10, elemType := .ref true (.concrete 0) }] }
+
+def invalidTableCopyIntoSubtypeValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    types := [{}]
+    gcTypes := [{ comp := .func {} }]
+    tables := [{ min := 10, elemType := .ref true (.concrete 0) }, { min := 10 }] }
+
+/-- A function type declared only in `types` is still a function type: it copies
+into a `funcref` table, but neither into an `externref` table nor out of a
+`funcref` one. -/
+def validTableCopyTypesOnlyFuncValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    types := [{}]
+    tables := [{ min := 10 }, { min := 10, elemType := .ref true (.concrete 0) }] }
+
+def invalidTableCopyTypesOnlyFuncToExternrefValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    types := [{}]
+    tables :=
+      [{ min := 10, elemType := .externref }, { min := 10, elemType := .ref true (.concrete 0) }] }
+
+def invalidTableCopyFuncrefToTypesOnlyFuncValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 1, .const 2, .tableCopy 0 1] }]
+    types := [{}]
+    tables := [{ min := 10, elemType := .ref true (.concrete 0) }, { min := 10 }] }
+
+def invalidTableInitFuncrefSegmentValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 0, .const 1, .tableInit 0 0] }]
+    tables := [{ min := 1, elemType := .externref }]
+    elements := [{ funcs := [some 0] }] }
+
+def invalidTableInitExternrefSegmentValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .const 0, .const 1, .tableInit 0 0] }]
+    tables := [{ min := 1 }]
+    elements := [{ elemType := some .externref, funcs := [none] }] }
+
+/-- `(elem (i32.const 0) funcref (ref.null extern))`, as the decoder keeps it. -/
+def invalidNullItemTypeValidationModule : Module :=
+  { funcs := []
+    tables := [{ min := 1 }]
+    elements :=
+      [{ tableIdx := some 0, offset := some 0, offsetType := some .i32,
+         elemType := some .funcref, funcs := [none],
+         nullItemTypes := [.ref true .extern] }] }
+
+/-- `ref.null nofunc` is a `funcref`. -/
+def validBottomNullItemValidationModule : Module :=
+  { funcs := []
+    tables := [{ min := 1 }]
+    elements :=
+      [{ tableIdx := some 0, offset := some 0, offsetType := some .i32,
+         elemType := some .funcref, funcs := [none],
+         nullItemTypes := [.ref true .noFunc] }] }
+
+def invalidRefFuncItemInExternrefSegmentValidationModule : Module :=
+  { funcs := [{ body := [] }]
+    elements := [{ elemType := some .externref, funcs := [some 0] }] }
+
+def immutableI8Array : GcTypeDef := { comp := .array { storage := .packed 8 } }
+def mutableI8Array : GcTypeDef :=
+  { comp := .array { storage := .packed 8, isMut := true } }
+def immutableFuncrefArray : GcTypeDef := { comp := .array { storage := .val .funcref } }
+def mutableFuncrefArray : GcTypeDef :=
+  { comp := .array { storage := .val .funcref, isMut := true } }
+
+/-- `array.fill 0` on an array parameter, filling with parameter `1`. -/
+def arrayFillModule (array : GcTypeDef) (value : ValueType) : Module :=
+  { funcs :=
+      [{ params := [.ref false (.concrete 0), value],
+         body := [.localGet 0, .const 0, .localGet 1, .const 0, .gc (.arrayFill 0)] }]
+    gcTypes := [array] }
+
+/-- `array.init_elem 0 0` on an array parameter, from a passive segment. -/
+def arrayInitElemModule (array : GcTypeDef) (elements : List ElementSegment) : Module :=
+  { funcs :=
+      [{ params := [.ref false (.concrete 0)],
+         body := [.localGet 0, .const 0, .const 0, .const 0, .gc (.arrayInitElem 0 0)] }]
+    gcTypes := [array]
+    elements := elements }
+
+/-- `array.new_elem 0 0` from a passive segment, returning the array. -/
+def arrayNewElemModule (array : GcTypeDef) : Module :=
+  { funcs :=
+      [{ body := [.const 0, .const 0, .gc (.arrayNewElem 0 0)],
+         results := [.ref false (.concrete 0)] }]
+    gcTypes := [array]
+    elements := [{ elemType := some .funcref }] }
+
+theorem validator_rejects_table_copy_between_element_types :
+    validationErrorIs invalidTableCopyElementTypeValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_accepts_table_copy_into_supertype :
+    validationSucceeds validTableCopyIntoSupertypeValidationModule = true := by
+  decide +kernel
+
+theorem validator_rejects_table_copy_into_subtype :
+    validationErrorIs invalidTableCopyIntoSubtypeValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_accepts_table_copy_of_types_only_func_table :
+    validationSucceeds validTableCopyTypesOnlyFuncValidationModule = true := by
+  decide +kernel
+
+theorem validator_rejects_table_copy_across_hierarchies_with_types_only_func :
+    validationErrorIs invalidTableCopyTypesOnlyFuncToExternrefValidationModule
+        "type mismatch" = true ∧
+      validationErrorIs invalidTableCopyFuncrefToTypesOnlyFuncValidationModule
+        "type mismatch" = true := by decide +kernel
+
+theorem validator_rejects_table_init_between_element_types :
+    validationErrorIs invalidTableInitFuncrefSegmentValidationModule "type mismatch" = true ∧
+      validationErrorIs invalidTableInitExternrefSegmentValidationModule
+        "type mismatch" = true := by decide +kernel
+
+theorem validator_rejects_null_item_of_other_type :
+    validationErrorIs invalidNullItemTypeValidationModule "type mismatch" = true := by
+  decide +kernel
+
+theorem validator_accepts_bottom_null_item :
+    validationSucceeds validBottomNullItemValidationModule = true := by decide +kernel
+
+theorem validator_rejects_ref_func_item_in_externref_segment :
+    validationErrorIs invalidRefFuncItemInExternrefSegmentValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_rejects_array_fill_of_immutable_array :
+    validationErrorIs (arrayFillModule immutableI8Array .i32) "immutable array" = true := by
+  decide +kernel
+
+theorem validator_rejects_array_fill_with_mistyped_value :
+    validationErrorIs (arrayFillModule mutableI8Array .funcref) "type mismatch" = true ∧
+      validationErrorIs (arrayFillModule mutableFuncrefArray .i32)
+        "type mismatch" = true := by decide +kernel
+
+theorem validator_accepts_typed_array_fill :
+    validationSucceeds (arrayFillModule mutableI8Array .i32) = true ∧
+      validationSucceeds (arrayFillModule mutableFuncrefArray .funcref) = true := by
+  decide +kernel
+
+theorem validator_rejects_array_init_elem_of_immutable_array :
+    validationErrorIs (arrayInitElemModule immutableFuncrefArray [{}])
+      "immutable array" = true := by decide +kernel
+
+theorem validator_rejects_array_init_elem_between_element_types :
+    validationErrorIs (arrayInitElemModule mutableI8Array [{}]) "type mismatch" = true ∧
+      validationErrorIs (arrayInitElemModule mutableFuncrefArray [{ elemType := some .externref }])
+        "type mismatch" = true := by decide +kernel
+
+theorem validator_rejects_array_init_elem_unknown_segment :
+    validationErrorIs (arrayInitElemModule mutableFuncrefArray [])
+      "unknown element segment" = true := by decide +kernel
+
+theorem validator_accepts_typed_array_init_elem :
+    validationSucceeds (arrayInitElemModule mutableFuncrefArray [{}]) = true := by
+  decide +kernel
+
+theorem validator_rejects_array_new_elem_of_packed_array :
+    validationErrorIs (arrayNewElemModule immutableI8Array) "type mismatch" = true := by
+  decide +kernel
+
+/-- `array.new_elem` creates the array, so its type need not be mutable; the
+result is a non-null reference to it. -/
+theorem validator_accepts_typed_array_new_elem :
+    validationSucceeds (arrayNewElemModule immutableFuncrefArray) = true := by
+  decide +kernel
+
+/-! The spec testsuite's modules, in the shape `wasm-tools print` gives them to
+the decoder (names stripped, exports omitted). The decoder keeps a `ref.null`
+item's heap type, which the plain item list otherwise drops, and types a `func`
+index list as `(ref func)`: its items are never null. -/
+
+theorem decoder_types_func_segments_as_non_null :
+    ((decodeOrDefault "(module (func) (elem declare func 0)
+        (elem declare funcref (ref.func 0)))").elements.map (·.elemType)) =
+      [some (.ref false .func), some .funcref] := by cbv
+
+/-- Bare function indices abbreviate `func x*`, both in an active segment
+`(elem (i32.const 0) $f)` and in an inline table `(table funcref (elem $f))`,
+so they are typed `(ref func)` too, and initialise an array of non-null
+function references. -/
+theorem decoder_types_bare_index_segments_as_non_null :
+    ((decodeOrDefault "(module (func) (table 1 funcref) (elem (i32.const 0) 0)
+        (elem (i32.const 0) funcref (ref.func 0)))").elements.map (·.elemType)) =
+      [some (.ref false .func), some .funcref] ∧
+    ((decodeOrDefault "(module (func) (table funcref (elem 0)))").elements.map
+      (·.elemType)) = [some (.ref false .func)] ∧
+    validateDecodedModule
+      "(module (type $arr (array (ref func))) (func $f) (table 1 funcref)
+        (elem (i32.const 0) $f)
+        (func (drop (array.new_elem $arr 0 (i32.const 0) (i32.const 0)))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $arr (array (ref func))) (func $f) (table funcref (elem $f))
+        (func (drop (array.new_elem $arr 0 (i32.const 0) (i32.const 0)))))" = .ok () := by
+  cbv
+
+/-- A `func` segment, whose type is `(ref func)`, initialises an array of
+non-null function references (`elem.wast:448`-style typing). -/
+theorem validator_accepts_decoded_func_segment_into_non_null_array :
+    validateDecodedModule
+      "(module (type (func)) (type (array (ref func))) (type (func (result (ref 1))))
+        (elem func 0)
+        (func (type 2) (result (ref 1)) i32.const 0 i32.const 1 array.new_elem 1 0))" =
+      .ok () ∧
+    validateDecodedModule
+      "(module (type (func)) (type (array (mut (ref func)))) (type (func (param (ref 1))))
+        (elem func 0)
+        (func (type 2) (param (ref 1))
+          local.get 0 i32.const 0 i32.const 0 i32.const 1 array.init_elem 1 0))" =
+      .ok () := by cbv
+
+/-- `ref.func` is never null, even for an import or a function declared without
+a type index, so it fits a `(ref func)` segment. -/
+theorem validator_accepts_decoded_ref_func_items_of_unknown_type :
+    validateDecodedModule
+      "(module (type (func)) (import \"m\" \"f\" (func (type 0)))
+        (elem declare (ref func) (ref.func 0)))" = .ok () ∧
+    validateDecodedModule "(module (func) (elem declare (ref func) (ref.func 0)))" =
+      .ok () := by cbv
+
+/-- A segment declared with a GC reference keyword keeps that type, so it fits
+a table or array of exactly that type (`array_new_elem.wast`, `array_init_elem.wast`
+and `table_init.wast` modules), and still not one of a narrower type. -/
+theorem validator_checks_decoded_gc_segment_types :
+    validateDecodedModule
+      "(module (type (array i31ref)) (type (func (result (ref 0))))
+        (elem i31ref (item i32.const 170 ref.i31))
+        (func (type 1) (result (ref 0)) i32.const 0 i32.const 1 array.new_elem 0 0))" =
+      .ok () ∧
+    validateDecodedModule
+      "(module (type (array (mut arrayref))) (type (func))
+        (table 2 arrayref) (elem arrayref (item i32.const 0 array.new_default 0))
+        (func (type 1) i32.const 0 i32.const 0 i32.const 1 table.init 0 0))" =
+      .ok () ∧
+    validateDecodedModule
+      "(module (type (array i31ref)) (type (func (result (ref 0))))
+        (elem eqref (item i32.const 170 ref.i31))
+        (func (type 1) (result (ref 0)) i32.const 0 i32.const 1 array.new_elem 0 0))" =
+      .error "type mismatch" := by cbv
+
+/-- `nofunc` is below every function type, so a `(ref null nofunc)` table or
+segment fills a table or array of a concrete function type. -/
+theorem validator_accepts_decoded_nofunc_into_concrete_func_type :
+    validateDecodedModule
+      "(module (type $ft (func)) (table $d 1 (ref null $ft)) (table $s 1 (ref null nofunc))
+        (func (table.copy $d $s (i32.const 0) (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (table 1 (ref null $ft)) (elem $e (ref null nofunc) (ref.null nofunc))
+        (func (table.init 0 $e (i32.const 0) (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (type $a (array (ref null $ft)))
+        (elem $e (ref null nofunc) (ref.null nofunc))
+        (func (result (ref $a)) (array.new_elem $a $e (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (type $a (array (mut (ref null $ft))))
+        (elem $e (ref null nofunc) (ref.null nofunc))
+        (func (param (ref $a))
+          (array.init_elem $a $e (local.get 0) (i32.const 0) (i32.const 0) (i32.const 0))))" =
+      .ok () := by cbv
+
+/-- A table declared with a bottom-type keyword keeps that type: it may be
+copied into a table of any type in its hierarchy, and not into another. -/
+theorem validator_checks_decoded_bottom_type_tables :
+    validateDecodedModule
+      "(module (type $ft (func)) (table $d 1 (ref null $ft)) (table $s 1 nullfuncref)
+        (func (table.copy $d $s (i32.const 0) (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (table $d 1 (ref null noextern)) (table $s 1 nullexternref)
+        (func (table.copy $d $s (i32.const 0) (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (table $d 1 exnref) (table $s 1 nullexnref)
+        (func (table.copy $d $s (i32.const 0) (i32.const 0) (i32.const 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (table $d 1 funcref) (table $s 1 nullexnref)
+        (func (table.copy $d $s (i32.const 0) (i32.const 0) (i32.const 0))))" =
+      .error "type mismatch" := by cbv
+
+/-- The bottom types are decoded alike in every position, so a `nullfuncref`
+parameter fits a `nullfuncref` table; `nofunc` is below a concrete function type
+on the operand stack too; and a `ref.func` of an import, whose type index is not
+recorded, is left unchecked rather than typed `(ref func)`. -/
+theorem validator_accepts_decoded_bottom_and_import_references :
+    validateDecodedModule
+      "(module (table $t 1 nullfuncref)
+        (func (param nullfuncref) (table.set $t (i32.const 0) (local.get 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (table $t 1 nullexternref)
+        (func (param nullexternref) (table.set $t (i32.const 0) (local.get 0))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (type $a (array (mut (ref null $ft))))
+        (func (param (ref $a))
+          (array.fill $a (local.get 0) (i32.const 0) (ref.null nofunc) (i32.const 1))))" =
+      .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (table $t 1 (ref null $ft))
+        (func (table.set $t (i32.const 0) (ref.null nofunc))))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (type $a (array (mut (ref null $ft))))
+        (import \"m\" \"f\" (func $f (type $ft))) (elem declare func $f)
+        (func (param (ref $a))
+          (array.fill $a (local.get 0) (i32.const 0) (ref.func $f) (i32.const 1))))" =
+      .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (import \"m\" \"f\" (func $f (type $ft)))
+        (elem declare (ref null $ft) (ref.func $f)))" = .ok () ∧
+    validateDecodedModule
+      "(module (type $ft (func)) (import \"m\" \"f\" (func $f (type $ft)))
+        (elem declare externref (ref.func $f)))" = .error "type mismatch" := by cbv
+
+theorem decoder_keeps_null_item_types :
+    ((decodeOrDefault "(module (table 2 funcref)
+        (elem (i32.const 0) funcref (ref.null extern) (item ref.null nofunc)))").elements.map
+      (·.nullItemTypes)) = [[.ref true .extern, .ref true .noFunc]] := by cbv
+
+-- `elem.wast:854`
+theorem validator_rejects_decoded_null_item_of_other_type :
+    validateDecodedModule
+      "(module (table 1 funcref) (elem (i32.const 0) funcref (ref.null extern)))" =
+      .error "type mismatch" := by cbv
+
+-- `elem.wast:989` and `elem.wast:998`
+theorem validator_rejects_decoded_table_init_between_element_types :
+    validateDecodedModule
+      "(module (type (func)) (table 1 externref) (elem funcref (ref.func 0))
+        (func (type 0)) (func (type 0) i32.const 0 i32.const 0 i32.const 1 table.init 0))" =
+      .error "type mismatch" ∧
+    validateDecodedModule
+      "(module (type (func)) (table 1 funcref) (elem externref (ref.null extern))
+        (func (type 0) i32.const 0 i32.const 0 i32.const 1 table.init 0))" =
+      .error "type mismatch" := by cbv
+
+-- `table-sub.wast:1`, `:13` and `:24`
+theorem validator_checks_decoded_table_subtyping :
+    validateDecodedModule
+      "(module (type (func)) (table 10 funcref) (table 10 (ref null 0)) (elem funcref)
+        (func (type 0) i32.const 0 i32.const 1 i32.const 2 table.init 0
+          i32.const 0 i32.const 1 i32.const 2 table.copy 0 1))" = .ok () ∧
+    validateDecodedModule
+      "(module (type (func)) (table 10 funcref) (table 10 externref)
+        (func (type 0) i32.const 0 i32.const 1 i32.const 2 table.copy 0 1))" =
+      .error "type mismatch" ∧
+    validateDecodedModule
+      "(module (type (func)) (table 10 funcref) (elem externref)
+        (func (type 0) i32.const 0 i32.const 1 i32.const 2 table.init 0))" =
+      .error "type mismatch" := by cbv
+
+-- `array_fill.wast:6`, `:17` and `:28`
+theorem validator_rejects_decoded_invalid_array_fills :
+    validateDecodedModule
+      "(module (type (array i8)) (type (func (param (ref 0) i32)))
+        (func (type 1) (param (ref 0) i32)
+          local.get 0 i32.const 0 local.get 1 i32.const 0 array.fill 0))" =
+      .error "immutable array" ∧
+    validateDecodedModule
+      "(module (type (array (mut i8))) (type (func (param (ref 0) funcref)))
+        (func (type 1) (param (ref 0) funcref)
+          local.get 0 i32.const 0 local.get 1 i32.const 0 array.fill 0))" =
+      .error "type mismatch" ∧
+    validateDecodedModule
+      "(module (type (array (mut funcref))) (type (func (param (ref 0) i32)))
+        (func (type 1) (param (ref 0) i32)
+          local.get 0 i32.const 0 local.get 1 i32.const 0 array.fill 0))" =
+      .error "type mismatch" := by cbv
+
+-- `array_init_elem.wast:6`, `:19` and `:32`
+theorem validator_rejects_decoded_invalid_array_init_elems :
+    validateDecodedModule
+      "(module (type (array funcref)) (type (func (param (ref 0)))) (elem funcref)
+        (func (type 1) (param (ref 0))
+          local.get 0 i32.const 0 i32.const 0 i32.const 0 array.init_elem 0 0))" =
+      .error "immutable array" ∧
+    validateDecodedModule
+      "(module (type (array (mut i8))) (type (func (param (ref 0)))) (elem funcref)
+        (func (type 1) (param (ref 0))
+          local.get 0 i32.const 0 i32.const 0 i32.const 0 array.init_elem 0 0))" =
+      .error "type mismatch" ∧
+    validateDecodedModule
+      "(module (type (array (mut funcref))) (type (func (param (ref 0)))) (elem externref)
+        (func (type 1) (param (ref 0))
+          local.get 0 i32.const 0 i32.const 0 i32.const 0 array.init_elem 0 0))" =
+      .error "type mismatch" := by cbv
+
 end Wasm.Examples.SmallStep
