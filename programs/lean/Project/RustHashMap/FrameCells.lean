@@ -1,5 +1,5 @@
 import Project.RustHashMap.BodyContracts
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 
 /-!
 # The frame of a body, read as word cells

@@ -1,7 +1,7 @@
 import Project.RustHashMap.SortContracts
 import Project.RustHashMap.GrowContract
-import CodeLib.RustStd.HashMap.ProbeWasm
-import CodeLib.RustStd.HashMap.OptionOut
+import Project.RustHashMap.ProbeWasm
+import Project.RustHashMap.OptionOut
 import CodeLib.RustStd.HashMap.Codec
 import CodeLib.RustStd.Borsh
 

@@ -1,10 +1,10 @@
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 import CodeLib.RustStd.HashMap.TableRefinement
 
 /-!
 # Writing one control byte
 
-`Table.ByteSlice_ctrlAt` in `CodeLib.RustStd.HashMap.TableMem` focuses the
+`Table.ByteSlice_ctrlAt` in `Project.RustHashMap.TableMem` focuses the
 control byte of bucket `i` inside the byte slice of a table.  It never puts
 a new byte back.  Both bodies that change a table store control bytes: func
 18 at WAT lines 4457 to 4476 and func 17 at WAT lines 4049 to 4067 of

@@ -1,6 +1,6 @@
 import Project.RustHashMap.SortContracts
 import CodeLib.RustStd.HashMap.CapacityClz
-import CodeLib.RustStd.HashMap.SipHoist
+import Project.RustHashMap.SipHoist
 
 /-!
 # The pure lemmas of the compiled pair sort

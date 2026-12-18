@@ -19,9 +19,8 @@ corollaries of the converse, one for a short input and one for an input with
 trailing bytes.
 
 The predicates here repeat `Project.RustHashMap.BodyContracts.headerWord` and
-`DecodeAccepts` by definition, because `CodeLib` must not depend on the
-`programs` package.  Both unfold to the same proposition, so a driver proof
-can move between them with `rfl`.
+`DecodeAccepts` by definition.  Both unfold to the same proposition, so a
+driver proof can move between them with `rfl`.
 
 Two lemmas about `WordCodec` come first, because neither is about borsh:
 

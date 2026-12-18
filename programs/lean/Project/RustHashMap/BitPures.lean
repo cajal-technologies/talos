@@ -124,7 +124,7 @@ theorem shrU32Wasm3 (x : UInt32) : x >>> ((3 : UInt32) % 32) = x >>> 3 := rfl
 theorem shl32Wasm3 (x : UInt32) : x <<< ((3 : UInt32) % 32) = x <<< 3 := rfl
 
 /-- `i32.wrap_i64` as `twp_wrapI64` states it, as the model writes it.  The
-bridges of `CodeLib.RustStd.HashMap.ProbeWasm` all take `toUInt32`. -/
+bridges of `Project.RustHashMap.ProbeWasm` all take `toUInt32`. -/
 theorem wrapWasm (x : UInt64) : UInt32.ofNat (x.toNat % 2 ^ 32) = x.toUInt32 := by
   apply UInt32.toNat_inj.mp
   rw [UInt64.toNat_toUInt32,

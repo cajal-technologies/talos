@@ -101,7 +101,7 @@ hypothesis. The evidence column names the hypothesis.
   `Func55Proof.func55_correct_pow2`.
   The resize path of absolute 17 is stated as `Func14ResizeSpec` in
   `MapOpContracts.lean`, and `Func14Resize.lean` proves it (note S).
-  The `SingletonBody` repair landed in the codelib file `TableMem.lean`:
+  The `SingletonBody` repair landed in `TableMem.lean`:
   the static singleton claims `t.ctrl.take 8` now, and
   `CollectAssembly.TableAt_static_empty` proves the former `hsingleton`
   premise. `Func2Spec` lends the eight `EMPTY` bytes at `entryStackTop`
@@ -222,8 +222,9 @@ hypothesis. The evidence column names the hypothesis.
   `ContainsKeyDriverProof.lean` and `GetDriverProof.lean`. It also adds
   the read phases `ContainsKeyRead.lean` and `GetRead.lean`.
   `Project.lean` imports all fourteen files. The group also adds
-  `PairSlice.lean`, `SortedByKey.lean`, `SortingNetwork.lean` and
-  `EraseWasm.lean` in `codelib/CodeLib/RustStd/HashMap/`.
+  `SortedByKey.lean` and `SortingNetwork.lean` in
+  `codelib/CodeLib/RustStd/HashMap/`, and `PairSlice.lean` and
+  `EraseWasm.lean` in `programs/lean/Project/RustHashMap/`.
 - Note S. The resize path of absolute 17 is `Func14ResizeSpec`.
   `ResizePures.lean` holds the model side of it. It shows
   that a clean table with no growth left takes the resize arm and not the

@@ -32,7 +32,7 @@ the code loads a word and stores the same word, so nothing reads them.
 
 `wordPair`, `pointsTo_u32_pair_as_groupWord` and `ByteSlice_thirtyTwo_as_cells`
 are generic memory lemmas.  They belong beside `ByteSlice_eight_as_u64` in
-`CodeLib.RustStd.HashMap.TableMem`, and moving them is a pure relocation.
+`Project.RustHashMap.TableMem`, and moving them is a pure relocation.
 The pair lemma carries `groupWord` in its name because
 `Project.RustHashMap.ReadAll.pointsTo_u32_pair_as_u64` already packs the
 same two words with a shift, and only the `groupWord` form composes with

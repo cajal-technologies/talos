@@ -1,7 +1,7 @@
 import Project.RustHashMap.ErrorNewContracts
 import Project.RustHashMap.FrameCells
 import Project.RustHashMap.Func54Proof
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 
 /-!
 # Proof of the forwarder above the `String` builder

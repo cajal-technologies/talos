@@ -1,5 +1,5 @@
 import Project.RustHashMap.CollectContract
-import CodeLib.RustStd.HashMap.OptionOut
+import Project.RustHashMap.OptionOut
 
 /-!
 # Call contracts of the five functions that `collect_entries` calls

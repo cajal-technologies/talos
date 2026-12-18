@@ -42,7 +42,7 @@ total allocation above 2147483640 bytes.  The total is `9 * buckets + 8`
 and `buckets` is a power of two, so the guard needs `buckets` at most
 `2 ^ 27`, and `Table.capacityToBuckets` reaches `2 ^ 27` exactly when the
 capacity is at most `bucketMaskToCapacity (2 ^ 27 - 1)`, which is
-`2 ^ 27 / 8 * 7`.  `CodeLib.RustStd.HashMap.EraseWasm` states that
+`2 ^ 27 / 8 * 7`.  `Project.RustHashMap.EraseWasm` states that
 equation as `bucketMaskToCapacity_pow27`.
 
 The guard at WAT 3094 is looser: it allows `buckets` up to `2 ^ 28`, so a

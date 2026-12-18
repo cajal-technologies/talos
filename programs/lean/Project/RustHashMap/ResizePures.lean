@@ -1,6 +1,6 @@
 import Project.RustHashMap.Func14Capacity
-import CodeLib.RustStd.HashMap.ResizeWalk
-import CodeLib.RustStd.HashMap.EraseWasm
+import Project.RustHashMap.ResizeWalk
+import Project.RustHashMap.EraseWasm
 
 /-!
 # The model side of the resize arm of absolute `func 17`
@@ -27,7 +27,7 @@ resize and never a rehash in place.  `reserve_one_eq` names the capacity
 The model folds over `Table.fullIndices`, the ascending list of full
 buckets.  The compiled loop walks the control bytes one group of eight at
 a time, and inside a group it takes the lowest set byte first.
-`CodeLib.RustStd.HashMap.ResizeWalk.walk_eq_fullIndices` shows the two
+`Project.RustHashMap.ResizeWalk.walk_eq_fullIndices` shows the two
 orders agree for a bucket count that eight divides, and
 `walk_eq_fullIndices_small` does the same for four buckets.
 

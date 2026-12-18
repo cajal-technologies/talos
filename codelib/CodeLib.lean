@@ -32,18 +32,8 @@ import CodeLib.RustStd.HashMap.TableRefinement
 import CodeLib.RustStd.HashMap.CapacityClz
 import CodeLib.RustStd.HashMap.TableU32
 import CodeLib.RustStd.HashMap.Swar
-import CodeLib.RustStd.HashMap.TableMem
-import CodeLib.RustStd.HashMap.CtrlWrite
-import CodeLib.RustStd.HashMap.FreshTable
-import CodeLib.RustStd.HashMap.OptionOut
-import CodeLib.RustStd.HashMap.SipHoist
-import CodeLib.RustStd.HashMap.ProbeWasm
-import CodeLib.RustStd.HashMap.ResizeWalk
-import CodeLib.RustStd.HashMap.BorshBridge
-import CodeLib.RustStd.HashMap.PairSlice
 import CodeLib.RustStd.HashMap.SortedByKey
 import CodeLib.RustStd.HashMap.SortingNetwork
-import CodeLib.RustStd.HashMap.EraseWasm
 import CodeLib.RustStd.HashMap.CollectFold
 import CodeLib.SepLogic.IrisCompat
 import CodeLib.SepLogic.Tactics
@@ -81,12 +71,14 @@ This module re-exports the reasoning infrastructure only:
   `Mem.readBytes` / `Mem.writeBytes` simp lemmas (`MemBytes`) and the
   `WordCodec` little-endian codecs (`u32le`, `u64le`);
 * `RustStd.*` — memory-region and array views (`Frame`, `Region`,
-  `MemArray`), Rust ABI layouts (slices, `Vec`, Borsh) and the reusable
-  `u64::abs_diff` body proof;
+  `MemArray`), Rust ABI layouts (slices, `Vec`, Borsh), the reusable
+  `u64::abs_diff` body proof, and the `HashMap` model: an association list
+  with its wire format, the `hashbrown` table that refines it, SipHash-1-3,
+  the SWAR group formulas and comparator networks;
 * `SepLogic.*` — the iris-lean program logic over `Wasm.SmallStep`: ghost
   resources, partial and total lifting rules, loop rules, ghost
-  initialization, adequacy (plain and outcome-observing) and the proof-mode
-  tactics;
+  initialization, adequacy (plain and outcome-observing), byte and word
+  slices (`ByteSlice`) and the proof-mode tactics;
 * `Host.UniversalStdIO` — total rules for the universal host's stdio calls;
 * `Entry` — bridges from a fuel-free `TerminatesWith` spec to a big-step
   `wp` goal on a function body; `Equivalence` — observational equivalence

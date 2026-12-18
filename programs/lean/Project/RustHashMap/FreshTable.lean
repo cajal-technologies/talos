@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 
 /-!
 # A freshly allocated table

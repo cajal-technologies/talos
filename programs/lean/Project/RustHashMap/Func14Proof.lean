@@ -1,7 +1,7 @@
 import Project.RustHashMap.Func14Capacity
 import Project.RustHashMap.FrameCells
 import Project.RustHashMap.Func30Proof
-import CodeLib.RustStd.HashMap.FreshTable
+import Project.RustHashMap.FreshTable
 
 /-!
 # Proof of the reserve of `collect_entries`

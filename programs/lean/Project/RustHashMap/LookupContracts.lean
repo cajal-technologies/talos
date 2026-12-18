@@ -1,6 +1,6 @@
 import Project.RustHashMap.Contracts
-import CodeLib.RustStd.HashMap.ProbeWasm
-import CodeLib.RustStd.HashMap.OptionOut
+import Project.RustHashMap.ProbeWasm
+import Project.RustHashMap.OptionOut
 import CodeLib.RustStd.HashMap.TableRefinement
 
 /-!

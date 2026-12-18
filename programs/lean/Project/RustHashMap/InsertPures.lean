@@ -1,6 +1,7 @@
 import Project.RustHashMap.RemovePures
 import Project.RustHashMap.MapOpContracts
 import Project.RustHashMap.EntriesContracts
+import Project.RustHashMap.EraseWasm
 
 /-!
 # The pure lemmas of the `map_insert` driver tail

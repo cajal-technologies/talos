@@ -2,7 +2,7 @@ import Project.RustHashMap.CollectBodyContracts
 import Project.RustHashMap.FrameCells
 import Project.RustHashMap.BitPures
 import Project.RustHashMap.ProbeStop
-import CodeLib.RustStd.HashMap.CtrlWrite
+import Project.RustHashMap.CtrlWrite
 
 /-!
 # The insert arm of absolute `func 18`

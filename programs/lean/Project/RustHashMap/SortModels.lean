@@ -1,5 +1,5 @@
 import CodeLib.RustStd.HashMap.SortingNetwork
-import CodeLib.RustStd.HashMap.PairSlice
+import Project.RustHashMap.PairSlice
 import CodeLib.RustStd.HashMap.SortedByKey
 
 /-!

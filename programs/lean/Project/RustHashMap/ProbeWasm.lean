@@ -1,5 +1,4 @@
-import CodeLib.RustStd.HashMap.TableMem
-import Interpreter.Wasm.Semantics
+import Project.RustHashMap.TableMem
 
 /-!
 # The probe loop of the compiled code against the model
@@ -9,7 +8,7 @@ compiled `rust_hash_map` module is a loop over four registers: the position
 `pos`, the stride, the group word loaded at `ctrl + pos`, and the bit mask
 of the SWAR match.  `CodeLib.RustStd.HashMap.Swar` relates the match
 formulas to the per-byte predicates of the model, and
-`CodeLib.RustStd.HashMap.TableMem` relates the loaded word to the control
+`Project.RustHashMap.TableMem` relates the loaded word to the control
 bytes.  This file closes the two remaining register updates:
 
 * `probeNext_pos_of_wasm`: `(pos + (stride + 8)) & bucket_mask` on `i32`
@@ -33,7 +32,7 @@ would assume.  `TableU32.wf_ofEntries_u32` proves that this table is
 well formed and clean.
 
 What this file does not do: it states nothing about the compiled function
-bodies.  Those proofs live under `Project.RustHashMap`.
+bodies.  Those proofs live in other modules of `Project.RustHashMap`.
 -/
 
 namespace Wasm.RustStd.HashMap.Table

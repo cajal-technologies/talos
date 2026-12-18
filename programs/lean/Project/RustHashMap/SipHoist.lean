@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 
 /-!
 # The hoisted first SipRound of the rehash loop

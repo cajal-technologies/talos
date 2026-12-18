@@ -1,6 +1,6 @@
 import CodeLib.RustStd.HashMap.TableRefinement
 import CodeLib.RustStd.HashMap.Swar
-import CodeLib.RustStd.HashMap.ProbeWasm
+import Project.RustHashMap.ProbeWasm
 
 /-!
 # Where the compiled probe loop stops

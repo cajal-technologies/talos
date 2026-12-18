@@ -6,7 +6,7 @@ import Project.RustHashMap.Func55Proof
 import Project.RustHashMap.Func30Proof
 import Project.RustHashMap.LookupPures
 import Project.RustHashMap.FrameCells
-import CodeLib.RustStd.HashMap.EraseWasm
+import Project.RustHashMap.EraseWasm
 
 /-!
 # Proof of `sorted_entries`, absolute `func 7`

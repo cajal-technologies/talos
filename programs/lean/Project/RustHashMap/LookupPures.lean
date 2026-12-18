@@ -1,11 +1,11 @@
 import CodeLib.SepLogic.SmallStepTotalLiftingBits
 import CodeLib.RustStd.HashMap.TableU32
 import CodeLib.RustStd.HashMap.TableRefinement
-import CodeLib.RustStd.HashMap.ProbeWasm
+import Project.RustHashMap.ProbeWasm
 import CodeLib.RustStd.HashMap.Swar
 import CodeLib.RustStd.HashMap.HashLowWord
-import CodeLib.RustStd.HashMap.SipHoist
-import CodeLib.RustStd.HashMap.BorshBridge
+import Project.RustHashMap.SipHoist
+import Project.RustHashMap.BorshBridge
 import Project.RustHashMap.Spec
 import Project.RustHashMap.KeyDecoderContract
 

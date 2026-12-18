@@ -1,7 +1,7 @@
 import Project.RustHashMap.MapOpContracts
 import Project.RustHashMap.LookupProbe
-import CodeLib.RustStd.HashMap.EraseWasm
-import CodeLib.RustStd.HashMap.CtrlWrite
+import Project.RustHashMap.EraseWasm
+import Project.RustHashMap.CtrlWrite
 
 /-!
 # Proof of the `remove` kernel of the map

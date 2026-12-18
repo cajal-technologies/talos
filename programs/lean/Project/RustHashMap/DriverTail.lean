@@ -1,7 +1,7 @@
 import Project.RustHashMap.DriverTailDefs
 import Project.RustHashMap.CollectContract
 import Project.RustHashMap.ReadAllPhase
-import CodeLib.RustStd.HashMap.BorshBridge
+import Project.RustHashMap.BorshBridge
 
 /-!
 # The tail of the `map_len` driver: the stack the callees take

@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.ProbeWasm
+import Project.RustHashMap.ProbeWasm
 
 /-!
 # The full-byte mask and the order of the resize walk

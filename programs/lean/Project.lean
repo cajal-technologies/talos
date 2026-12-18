@@ -195,3 +195,13 @@ import Project.RustHashMap.MapRemove
 import Project.RustHashMap.MapInsert
 import Project.RustHashMap.TableU32Checks
 import Project.RustHashMap.SortNetworks
+import Project.RustHashMap.TableMem
+import Project.RustHashMap.CtrlWrite
+import Project.RustHashMap.FreshTable
+import Project.RustHashMap.OptionOut
+import Project.RustHashMap.PairSlice
+import Project.RustHashMap.ProbeWasm
+import Project.RustHashMap.ResizeWalk
+import Project.RustHashMap.EraseWasm
+import Project.RustHashMap.SipHoist
+import Project.RustHashMap.BorshBridge

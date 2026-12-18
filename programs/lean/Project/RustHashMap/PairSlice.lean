@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 import CodeLib.RustStd.HashMap.Codec
 
 /-!
@@ -21,8 +21,8 @@ entry access is `align=1` or `align=4`, never eight-aligned, so
 `pairBytes` is the wire format of the entry list.  It is
 `Project.RustHashMap.CollectContract.entryCodec.serialize` by `rfl`,
 because that codec is the same `pairCodec WordCodec.u32le WordCodec.u32le`.
-This module does not import the project, so the equation is a comment and
-not a theorem.
+This module does not import `Project.RustHashMap.CollectContract`, so the
+equation is a comment and not a theorem.
 
 The lemmas come in three groups:
 

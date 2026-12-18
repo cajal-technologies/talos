@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 
 /-!
 # The `Option<u32>` return of the compiled insert

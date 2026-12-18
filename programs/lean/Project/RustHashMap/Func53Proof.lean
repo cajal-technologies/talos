@@ -1,6 +1,6 @@
 import Project.RustHashMap.ErrorNewContracts
 import Project.RustHashMap.FrameCells
-import CodeLib.RustStd.HashMap.TableMem
+import Project.RustHashMap.TableMem
 import CodeLib.SepLogic.SmallStepTotalLiftingBytesTerminal
 
 /-!

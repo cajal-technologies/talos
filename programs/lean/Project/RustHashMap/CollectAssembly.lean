@@ -45,7 +45,7 @@ does not import the proof, so the contract stays an argument here.
 ## The static empty table
 
 `TableAt_static_empty` was a premise of `func2_correct_of` before.  It is a
-theorem now.  `Table.SingletonBody` in `CodeLib.RustStd.HashMap.TableMem`
+theorem now.  `Table.SingletonBody` in `Project.RustHashMap.TableMem`
 claimed the nine control bytes of `Table.empty.ctrl`, while the data segment
 holds eight `EMPTY` bytes and the ninth address belongs to the control
 pointer word.  The repair narrows that conjunct to `t.ctrl.take 8`.  The

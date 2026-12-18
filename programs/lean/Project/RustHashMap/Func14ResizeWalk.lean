@@ -12,7 +12,7 @@ the old table into the fresh one.  It hashes the key of each bucket again,
 and the compiler hoisted every part of the first SipRound that does not
 read the key out of the loop, to WAT lines 3750 to 3795.
 
-`CodeLib.RustStd.HashMap.SipHoist` holds the model of that split.  This
+`Project.RustHashMap.SipHoist` holds the model of that split.  This
 module reads the compiled form of both halves.
 
 * `hoistWasm` is the block above the loop, WAT 3752 to 3795.

@@ -1,5 +1,5 @@
 import Project.RustHashMap.BodyContracts
-import CodeLib.RustStd.HashMap.ProbeWasm
+import Project.RustHashMap.ProbeWasm
 
 /-!
 # The call contract of `collect_entries`

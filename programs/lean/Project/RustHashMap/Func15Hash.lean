@@ -1,5 +1,5 @@
 import CodeLib.RustStd.HashMap.HashLowWord
-import CodeLib.RustStd.HashMap.SipHoist
+import Project.RustHashMap.SipHoist
 
 /-!
 # The hash that func 18 computes inline
