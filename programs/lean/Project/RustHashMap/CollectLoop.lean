@@ -1,5 +1,5 @@
 import Project.RustHashMap.Func15Proof
-import CodeLib.RustStd.HashMap.CollectFold
+import Project.RustHashMap.CollectFold
 
 /-!
 # The insert loop of `collect_entries`
@@ -235,7 +235,7 @@ private def LoopInv (mapSlot cap frame ptr : UInt32) (seed : UInt64)
 set_option maxHeartbeats 2000000 in
 /-- The insert loop of `collect_entries`, WAT 923 to 940.  One `call 18` per
 pair, in wire order, and the model side is the fold of
-`CodeLib.RustStd.HashMap.CollectFold`. -/
+`Project.RustHashMap.CollectFold`. -/
 theorem twp_insert_loop
     (mapSlot cap frame ptr : UInt32) (seed k0 k1 : UInt64)
     (entries : List (UInt32 × UInt32))

@@ -73,7 +73,7 @@ def quicksortDepth (limit : Nat) : Nat := 256 * (limit + 1)
 /-- The recursion limit that absolute `func 14` passes to `quicksort`.
 The compiled form at WAT 2836 to 2845 is `((len ||| 1).clz <<< 1) ^^^ 62`.
 `Nat.log2` is the same number, because `clz x` is `31 - Nat.log2 x` for a
-nonzero `x`, which `CodeLib.RustStd.HashMap.CapacityClz.clz32_eq`
+nonzero `x`, which `Project.RustHashMap.CapacityClz.clz32_eq`
 states. -/
 def sortLimit (len : Nat) : Nat := 2 * Nat.log2 (len ||| 1)
 

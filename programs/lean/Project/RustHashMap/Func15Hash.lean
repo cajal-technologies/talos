@@ -1,4 +1,4 @@
-import CodeLib.RustStd.HashMap.HashLowWord
+import Project.RustHashMap.HashLowWord
 import Project.RustHashMap.SipHoist
 
 /-!

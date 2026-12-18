@@ -3,7 +3,7 @@ import CodeLib.RustStd.HashMap.TableU32
 import CodeLib.RustStd.HashMap.TableRefinement
 import Project.RustHashMap.ProbeWasm
 import CodeLib.RustStd.HashMap.Swar
-import CodeLib.RustStd.HashMap.HashLowWord
+import Project.RustHashMap.HashLowWord
 import Project.RustHashMap.SipHoist
 import Project.RustHashMap.BorshBridge
 import Project.RustHashMap.Spec

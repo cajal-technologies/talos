@@ -1,5 +1,5 @@
 import Project.RustHashMap.CollectBodyContracts
-import CodeLib.RustStd.HashMap.CapacityClz
+import Project.RustHashMap.CapacityClz
 
 /-!
 # The capacity arithmetic of `reserve_rehash_inner`

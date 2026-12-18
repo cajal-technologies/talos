@@ -299,7 +299,7 @@ hypothesis. The evidence column names the hypothesis.
 
 ## File index
 
-`programs/lean/Project/RustHashMap/` holds 179 Lean files. The 90 files
+`programs/lean/Project/RustHashMap/` holds 182 Lean files. The 93 files
 below are the ones that the rows and notes above do not describe, or name
 only in notes A and V. They are grouped by what they prove.
 `Project.lean` imports every proof file; `Program.lean` arrives through
@@ -410,6 +410,17 @@ them.
 - `SipHoist.lean`: `hashU32_eq_hoist`, which states `SipHash.hashU32` as
   one `finalize` over the six values that absolute 17 hoists above its
   rehash loop.
+- `HashLowWord.lean`: `AgreeLow32` and the compiled hash forms
+  `roundLow`, `finalizeLow`, `sipHash13Low` and `hashU32Low`. The compiled
+  hash ends with a shift where the model ends with a rotate, and
+  `h1_hashU32Low` and `h2_hashU32Low` show that `h1` and `h2` read the same
+  bits of both.
+- `CapacityClz.lean`: `nextPow2_eq_wasm_clz`, which states the `clz` form
+  of `capacity_to_buckets` as `Table.nextPow2`, and `clz32_eq`, which reads
+  `clz32` off a power-of-two bound.
+- `CollectFold.lean`: `ofEntries_eq_insertAll` and `insertAll_prefix`, the
+  two phases of `collect_entries` and the invariant of its insert loop over
+  the model.
 
 ### The driver read loops and tails
 

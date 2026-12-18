@@ -27,14 +27,11 @@ import CodeLib.RustStd.HashMap.Basic
 import CodeLib.RustStd.HashMap.Codec
 import CodeLib.RustStd.HashMap.SipHash
 import CodeLib.RustStd.HashMap.Table
-import CodeLib.RustStd.HashMap.HashLowWord
 import CodeLib.RustStd.HashMap.TableRefinement
-import CodeLib.RustStd.HashMap.CapacityClz
 import CodeLib.RustStd.HashMap.TableU32
 import CodeLib.RustStd.HashMap.Swar
 import CodeLib.RustStd.HashMap.SortedByKey
 import CodeLib.RustStd.HashMap.SortingNetwork
-import CodeLib.RustStd.HashMap.CollectFold
 import CodeLib.SepLogic.IrisCompat
 import CodeLib.SepLogic.Tactics
 import CodeLib.SepLogic.WasmHeap

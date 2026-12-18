@@ -1,5 +1,5 @@
 import Project.RustHashMap.SortContracts
-import CodeLib.RustStd.HashMap.CapacityClz
+import Project.RustHashMap.CapacityClz
 import Project.RustHashMap.SipHoist
 
 /-!

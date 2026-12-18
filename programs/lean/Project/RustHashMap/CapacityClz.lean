@@ -1,5 +1,5 @@
 import CodeLib.RustStd.HashMap.TableRefinement
-import Interpreter.Wasm.Semantics
+import CodeLib.Basic
 
 /-!
 # `capacity_to_buckets` against the compiled `clz` form

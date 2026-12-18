@@ -19,7 +19,7 @@ two stores that the probe loop reads: the start position and the tag lanes.
 ## What the region computes
 
 The hash itself is `SipHash.hashU32Low`, the low-word run that
-`CodeLib.RustStd.HashMap.HashLowWord` defines.
+`Project.RustHashMap.HashLowWord` defines.
 `LookupPures.inlineHash_eq_hashU32Low` identifies it with the compiled
 order of the operands.  The model hash is `SipHash.hashU32`, and the two
 agree on the low 32 bits only.  That is enough for both consumers:
