@@ -1,4 +1,5 @@
 import Project.RustHashMap.Func21Defs
+import Project.RustHashMap.SortNetworks
 import Project.RustHashMap.SortPures
 
 /-!

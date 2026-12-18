@@ -193,3 +193,5 @@ import Project.RustHashMap.MapContainsKey
 import Project.RustHashMap.MapGet
 import Project.RustHashMap.MapRemove
 import Project.RustHashMap.MapInsert
+import Project.RustHashMap.TableU32Checks
+import Project.RustHashMap.SortNetworks
