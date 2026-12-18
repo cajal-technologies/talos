@@ -205,3 +205,4 @@ import Project.RustHashMap.ResizeWalk
 import Project.RustHashMap.EraseWasm
 import Project.RustHashMap.SipHoist
 import Project.RustHashMap.BorshBridge
+import Project.RustHashMap.Checks
