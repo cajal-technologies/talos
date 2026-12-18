@@ -37,12 +37,20 @@ result writes its tag byte `[0]`, so a rejected input and a `None` result stay
 distinguishable.  The encode step cannot fail: an allocation failure raises
 `talos.oom` rather than an `Err`.
 
-The contracts are partial, not total.  `read_all`, the decoder, and the map
-itself all allocate in proportion to the input.  An allocation failure is
-therefore a reachable terminal outcome for every one of these exports.  Each
-contract admits the `talos.oom` host trap as an alternative to a correct
-write, in the shape `Project.Mergesort.Spec` uses.  Fuel, linear memory, and
-allocator state stay hidden.
+Each export has two contracts.  `WritesOrOOM` is partial: it classifies every
+finite terminal execution and does not assert termination.
+`TerminatesWritingOrOOM` is total: it exhibits a terminating execution whose
+terminal outcome is one of the same two.  It is an existential over traces,
+so read it beside its partial form, which classifies every finite terminal
+execution.  The two forms start at different configurations.  The partial
+form starts at a `call` of the export, through `startCallConfig?`.  The total
+form enters the body of the export directly, through `startExportConfig?`, as
+`Wasm.RunsExportWithOutcome` does.  `read_all`, the decoder, and the map itself
+all allocate in proportion to the input.  As a result, an allocation failure
+is a reachable terminal outcome for each of these exports.  Both contracts
+admit the `talos.oom` host trap as an alternative to a correct write, in the
+shape `Project.Mergesort.Spec` uses.  Fuel, linear memory, and allocator
+state stay hidden.
 -/
 
 namespace Project.RustHashMap.Spec
@@ -64,14 +72,19 @@ theorem universal_env_satisfies :
 
 /-! ## Run shape
 
-The shape is not specific to this module, so it lives in
-`CodeLib.StdioContract` rather than here.  The one name below fixes
+The two shapes are not specific to this module, so they live in
+`CodeLib.StdioContract` rather than here.  The two names below fix
 the module, which is the only part a contract adds. -/
 
-/-- The shared shape of all five contracts: a normal return writes exactly
+/-- The partial shape of all five contracts: a normal return writes exactly
 `output`. -/
 def WritesOrOOM (op : String) (input output : List UInt8) : Prop :=
   StdioContract.WritesOrOOM «module» op input output
+
+/-- The total shape of all five contracts: a terminating execution exists,
+and a normal return writes exactly `output`. -/
+def TerminatesWritingOrOOM (op : String) (input output : List UInt8) : Prop :=
+  StdioContract.TerminatesWritingOrOOM «module» op input output
 
 /-! ## Input readers -/
 
@@ -144,44 +157,168 @@ def removeOutput (bytes : List UInt8) : List UInt8 :=
       Borsh.option Borsh.u32 removed ++
         Borsh.hashMap WordCodec.u32le WordCodec.u32le rest
 
-/-! ## Contracts -/
+/-! ## Partial contracts
 
-/-- `map_len` writes the entry count. -/
+Each contract classifies every finite terminal execution and asserts no
+termination.  The total contracts below repeat each one with termination. -/
+
+/-- `map_len` writes the entry count.
+
+Informal spec:
+The export reads the whole input as a borsh map of `u32` keys to `u32`
+values, which `mapOf` decodes.  It writes the entry count of that map as
+a borsh `u32`.  It writes nothing when borsh rejects the bytes.  The run
+may instead end in the allocator `talos.oom` trap, because the decoder
+and the map allocate in proportion to the input. -/
 @[spec_of "rust-exported-partial" "rust_hash_map::map_len"]
 def MapLenSpec : Prop :=
   ∀ bytes : List UInt8, WritesOrOOM "map_len" bytes (lenOutput bytes)
 
 /-- `map_get` writes the value under the leading key, and `None` when the key
-is absent. -/
+is absent.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes:
+the first four bytes are the `u32` key and the rest is the borsh map.
+It writes the value under that key as a borsh `Option`, and `None` when
+the key has no entry.  It writes nothing when borsh rejects the bytes.
+The run may instead end in the allocator `talos.oom` trap. -/
 @[spec_of "rust-exported-partial" "rust_hash_map::map_get"]
 def MapGetSpec : Prop :=
   ∀ bytes : List UInt8, WritesOrOOM "map_get" bytes (getOutput bytes)
 
-/-- `map_contains_key` writes whether the leading key has an entry. -/
+/-- `map_contains_key` writes whether the leading key has an entry.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes.
+It writes a borsh `bool` that says whether that key has an entry.  It
+writes nothing when borsh rejects the bytes.  The run may instead end in
+the allocator `talos.oom` trap. -/
 @[spec_of "rust-exported-partial" "rust_hash_map::map_contains_key"]
 def MapContainsKeySpec : Prop :=
   ∀ bytes : List UInt8,
     WritesOrOOM "map_contains_key" bytes (containsKeyOutput bytes)
 
 /-- `map_insert` writes the displaced value beside the map after the
-insertion. -/
+insertion.
+
+Informal spec:
+The export reads the input as `key ++ value ++ map`, which
+`keyValueAndMap` decodes: the first four bytes are the `u32` key, the
+next four are the `u32` value, and the rest is the borsh map.  It writes
+the displaced value as a borsh `Option`, then the map after the
+insertion, in key order.  It writes nothing when borsh rejects the
+bytes.  The run may instead end in the allocator `talos.oom` trap. -/
 @[spec_of "rust-exported-partial" "rust_hash_map::map_insert"]
 def MapInsertSpec : Prop :=
   ∀ bytes : List UInt8, WritesOrOOM "map_insert" bytes (insertOutput bytes)
 
-/-- `map_remove` writes the removed value beside the map after the removal. -/
+/-- `map_remove` writes the removed value beside the map after the removal.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes.
+It writes the removed value as a borsh `Option`, then the map after the
+removal, in key order.  It writes nothing when borsh rejects the bytes.
+The run may instead end in the allocator `talos.oom` trap. -/
 @[spec_of "rust-exported-partial" "rust_hash_map::map_remove"]
 def MapRemoveSpec : Prop :=
   ∀ bytes : List UInt8, WritesOrOOM "map_remove" bytes (removeOutput bytes)
 
-/-- Every name the contracts mention starts a call on the generated module.
-A misspelt name would make its contract false, not vacuous:
-`PartiallyRunsWithOutcome` needs a start configuration. -/
+/-! ## Total contracts
+
+Each contract states the same output as its partial form and adds that a
+terminating execution exists.  The two outcomes are the same: a normal
+return with exactly the expected bytes written, or the allocator
+`talos.oom` trap.  Each one is an existential over traces.  The partial
+form carries the universal half.  The partial form starts at a `call` of the
+export, and the total form enters the body of the export directly, so the
+two halves are about two start configurations of the same export. -/
+
+/-- `map_len` terminates and writes the entry count.
+
+Informal spec:
+The export reads the whole input as a borsh map of `u32` keys to `u32`
+values, which `mapOf` decodes.  It writes the entry count of that map as a
+borsh `u32`.  It writes nothing when borsh rejects the bytes.  A terminating
+execution exists.  It returns normally with exactly those bytes written, or
+it ends in the allocator `talos.oom` trap with the OOM marker raised. -/
+@[spec_of "rust-exported" "rust_hash_map::map_len"]
+def MapLenTotalSpec : Prop :=
+  ∀ bytes : List UInt8,
+    TerminatesWritingOrOOM "map_len" bytes (lenOutput bytes)
+
+/-- `map_get` terminates and writes the value under the leading key, and
+`None` when the key is absent.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes: the
+first four bytes are the `u32` key and the rest is the borsh map.  It writes
+the value under that key as a borsh `Option`, and `None` when the key has no
+entry.  It writes nothing when borsh rejects the bytes.  A terminating execution
+exists.  It returns normally with exactly those bytes written, or it ends in
+the allocator `talos.oom` trap with the OOM marker raised. -/
+@[spec_of "rust-exported" "rust_hash_map::map_get"]
+def MapGetTotalSpec : Prop :=
+  ∀ bytes : List UInt8,
+    TerminatesWritingOrOOM "map_get" bytes (getOutput bytes)
+
+/-- `map_contains_key` terminates and writes whether the leading key has an
+entry.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes.  It
+writes a borsh `bool` that says whether that key has an entry.  It writes
+nothing when borsh rejects the bytes.  A terminating execution exists.  It
+returns normally with exactly those bytes written, or it ends in the
+allocator `talos.oom` trap with the OOM marker raised. -/
+@[spec_of "rust-exported" "rust_hash_map::map_contains_key"]
+def MapContainsKeyTotalSpec : Prop :=
+  ∀ bytes : List UInt8,
+    TerminatesWritingOrOOM "map_contains_key" bytes (containsKeyOutput bytes)
+
+/-- `map_insert` terminates and writes the displaced value beside the map
+after the insertion.
+
+Informal spec:
+The export reads the input as `key ++ value ++ map`, which `keyValueAndMap`
+decodes: the first four bytes are the `u32` key, the next four are the `u32`
+value, and the rest is the borsh map.  It writes the displaced value as a
+borsh `Option`, then the map after the insertion, in key order.  It writes
+nothing when borsh rejects the bytes.  A terminating execution exists.  It
+returns normally with exactly those bytes written, or it ends in the
+allocator `talos.oom` trap with the OOM marker raised. -/
+@[spec_of "rust-exported" "rust_hash_map::map_insert"]
+def MapInsertTotalSpec : Prop :=
+  ∀ bytes : List UInt8,
+    TerminatesWritingOrOOM "map_insert" bytes (insertOutput bytes)
+
+/-- `map_remove` terminates and writes the removed value beside the map
+after the removal.
+
+Informal spec:
+The export reads the input as `key ++ map`, which `keyAndMap` decodes.  It
+writes the removed value as a borsh `Option`, then the map after the
+removal, in key order.  It writes nothing when borsh rejects the bytes.  A
+terminating execution exists.  It returns normally with exactly those bytes
+written, or it ends in the allocator `talos.oom` trap with the OOM marker
+raised. -/
+@[spec_of "rust-exported" "rust_hash_map::map_remove"]
+def MapRemoveTotalSpec : Prop :=
+  ∀ bytes : List UInt8,
+    TerminatesWritingOrOOM "map_remove" bytes (removeOutput bytes)
+
+/-- Every name the contracts mention starts a run on the generated module,
+in both start shapes.  A misspelt name would make its contract false, not
+vacuous: `PartiallyRunsWithOutcome` needs a `startCallConfig?` configuration,
+and `StdioContract.Runs` needs a `startExportConfig?` configuration. -/
 theorem contract_names_start :
     ["map_len", "map_get", "map_contains_key", "map_insert", "map_remove"].all
       (fun op =>
         (startCallConfig? (Universal.envFor «module») «module» op
-          (Universal.State.ofInput [])).isSome) = true := by decide +kernel
+          (Universal.State.ofInput [])).isSome &&
+        (startExportConfig? (Universal.envFor «module») «module» op
+          (ExportCall.ofHost «module» (Universal.State.ofInput []))).isSome) =
+      true := by decide +kernel
 
 /-- One `map_insert` output, pinned to the bytes the Rust crate writes for the
 same call.  The input map arrives as `[(2, 20), (1, 10)]`, which is not in key
@@ -220,8 +357,12 @@ theorem hashMap_bytes_eq_of_perm {l m : HashMap.Map UInt32 UInt32}
 Each contract quantifies over raw bytes.  The theorems below read them on
 well-formed input, where the round trip of the entry list and
 `Borsh.hashMap?_hashMap` turn the byte-level statement into one about the
-association-list model.  All five exports have a reader here, so no contract is
-stated and then left unapplied.  Together they exercise all three readers
+association-list model.  All five exports have a reader for their partial
+contract here.  The five total contracts have no reader yet.  A bridge from
+the total form to the partial one would give them these same readers.  The
+two forms start at different configurations, so that bridge must also relate
+a `call` of the export to its body, not only weaken termination.
+Together they exercise all three readers
 (`mapOf`, `keyAndMap` and `keyValueAndMap`), the decode direction of
 `Borsh.u32`, both `Option` tags, the `Borsh.bool` layout, and the map
 operations `len`, `insert`, `remove`, `get` and `containsKey`.
@@ -229,8 +370,9 @@ operations `len`, `insert`, `remove`, `get` and `containsKey`.
 The last four are about what an export writes.  They bound the entry count of a decoded map,
 show that such a map always has distinct keys whatever bytes arrive, and show
 that the map half of what `map_insert` and `map_remove` write reads back as
-that map in key order.  The output of one export is therefore well-formed
-input to another. -/
+that map in key order.  That map half is therefore well-formed input to
+another export.  The whole output is not, because the leading `Option` tag
+shifts every field after it. -/
 
 /-- A borsh tuple has no framing, so a leading `u32` is the first four bytes
 and the rest follows unchanged. -/

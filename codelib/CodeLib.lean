@@ -25,6 +25,13 @@ import CodeLib.RustStd.Vec.Codec
 import CodeLib.RustStd.Borsh
 import CodeLib.RustStd.HashMap.Basic
 import CodeLib.RustStd.HashMap.Codec
+import CodeLib.RustStd.HashMap.SipHash
+import CodeLib.RustStd.HashMap.Table
+import CodeLib.RustStd.HashMap.TableRefinement
+import CodeLib.RustStd.HashMap.TableU32
+import CodeLib.RustStd.HashMap.Swar
+import CodeLib.RustStd.HashMap.SortedByKey
+import CodeLib.RustStd.HashMap.SortingNetwork
 import CodeLib.SepLogic.IrisCompat
 import CodeLib.SepLogic.Tactics
 import CodeLib.SepLogic.WasmHeap
@@ -39,6 +46,11 @@ import CodeLib.SepLogic.SmallStepGhostInit
 import CodeLib.SepLogic.SmallStepAdequacy
 import CodeLib.SepLogic.SmallStepOutcomeLanguage
 import CodeLib.SepLogic.SmallStepOutcomeAdequacy
+import CodeLib.SepLogic.ByteSlice
+import CodeLib.SepLogic.ByteSliceCopy
+import CodeLib.SepLogic.SmallStepTotalLiftingBits
+import CodeLib.SepLogic.SmallStepTotalLiftingBytesTerminal
+import CodeLib.SepLogic.SmallStepOutcomeAdequacyFrontier
 import CodeLib.Host.UniversalStdIO
 
 /-!
@@ -56,12 +68,14 @@ This module re-exports the reasoning infrastructure only:
   `Mem.readBytes` / `Mem.writeBytes` simp lemmas (`MemBytes`) and the
   `WordCodec` little-endian codecs (`u32le`, `u64le`);
 * `RustStd.*` — memory-region and array views (`Frame`, `Region`,
-  `MemArray`), Rust ABI layouts (slices, `Vec`, Borsh) and the reusable
-  `u64::abs_diff` body proof;
+  `MemArray`), Rust ABI layouts (slices, `Vec`, Borsh), the reusable
+  `u64::abs_diff` body proof, and the `HashMap` model: an association list
+  with its wire format, the `hashbrown` table that refines it, SipHash-1-3,
+  the SWAR group formulas and comparator networks;
 * `SepLogic.*` — the iris-lean program logic over `Wasm.SmallStep`: ghost
   resources, partial and total lifting rules, loop rules, ghost
-  initialization, adequacy (plain and outcome-observing) and the proof-mode
-  tactics;
+  initialization, adequacy (plain and outcome-observing), byte and word
+  slices (`ByteSlice`) and the proof-mode tactics;
 * `Host.UniversalStdIO` — total rules for the universal host's stdio calls;
 * `Entry` — bridges from a fuel-free `TerminatesWith` spec to a big-step
   `wp` goal on a function body; `Equivalence` — observational equivalence
