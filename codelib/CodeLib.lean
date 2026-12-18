@@ -39,6 +39,9 @@ import CodeLib.SepLogic.SmallStepGhostInit
 import CodeLib.SepLogic.SmallStepAdequacy
 import CodeLib.SepLogic.SmallStepOutcomeLanguage
 import CodeLib.SepLogic.SmallStepOutcomeAdequacy
+import CodeLib.SepLogic.ByteSlice
+import CodeLib.SepLogic.ByteSliceCopy
+import CodeLib.SepLogic.SmallStepTotalLiftingBits
 import CodeLib.Host.UniversalStdIO
 
 /-!
@@ -60,8 +63,8 @@ This module re-exports the reasoning infrastructure only:
   `u64::abs_diff` body proof;
 * `SepLogic.*` — the iris-lean program logic over `Wasm.SmallStep`: ghost
   resources, partial and total lifting rules, loop rules, ghost
-  initialization, adequacy (plain and outcome-observing) and the proof-mode
-  tactics;
+  initialization, adequacy (plain and outcome-observing), byte and word
+  slices (`ByteSlice`) and the proof-mode tactics;
 * `Host.UniversalStdIO` — total rules for the universal host's stdio calls;
 * `Entry` — bridges from a fuel-free `TerminatesWith` spec to a big-step
   `wp` goal on a function body; `Equivalence` — observational equivalence
