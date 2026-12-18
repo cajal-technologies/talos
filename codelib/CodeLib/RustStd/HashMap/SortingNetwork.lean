@@ -10,7 +10,7 @@ on two key loads and then `select` instructions that pick the entry for
 each of the two slots.
 
 `cmpSwap` is the pure model of one comparator and `applyNetwork` is the
-pure model of a block.  The three facts a body proof wants are
+pure model of a network.  The three facts a body proof wants are
 `applyNetwork_length`, `applyNetwork_perm` and `sortsAll`.
 
 `sortsAll net n` says that the network sorts every list of `n` keys.  It

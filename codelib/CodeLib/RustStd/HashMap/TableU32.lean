@@ -17,7 +17,8 @@ they have these shapes: `(HashMap.insert (HashMap.ofEntries es) k v).1` and
 `.2`, `(HashMap.remove (HashMap.ofEntries es) k).1` and `.2`,
 `HashMap.get m k` for a map `m` without repeated keys,
 `HashMap.containsKey`, `HashMap.len`, and `sortByKey` of the table.  The
-`rust_hash_map` proofs use these statements.  The one bound is
+`rust_hash_map` proofs use all of them except `sortByKey_ofEntries_u32` and
+`get_ofNodup_u32`.  The one bound is
 `es.length <= 2 ^ 30`, which keeps the bucket count below `2 ^ 32`.  One
 wire entry is 8 bytes, and the memory of wasm32 holds at most 4 GiB, so a
 wasm32 program cannot read an input with more than `2 ^ 29` entries.

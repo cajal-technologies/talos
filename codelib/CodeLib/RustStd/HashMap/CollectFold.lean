@@ -5,9 +5,9 @@ import CodeLib.RustStd.HashMap.TableRefinement
 
 `Table.ofEntries` is `Table.extend` on `Table.empty`: one `Table.reserve`
 with the exact length of the entry list, then one `Table.insert` per entry.
-A compiled `collect_entries` of a `HashMap` has the same two phases.  It
-calls `reserve_rehash_inner` once with the entry count, and then calls the
-insert once per pair, in wire order.
+The compiled `collect_entries` of the `rust_hash_map` crate has the same
+two phases.  It calls `reserve_rehash_inner` once with the entry count, and
+then calls the insert once per pair, in wire order.
 
 This file names the facts that a body proof of `collect_entries` needs.
 

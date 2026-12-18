@@ -11,8 +11,10 @@ computes
     (0xFFFFFFFF >>> clz (c - 1)) + 1
 
 for `c = cap * 8 / 7`.  That is `usize::next_power_of_two` as the compiler
-emits it.  The guards above the region give `15 <= cap` and
-`cap <= 536870911`, so `c` is at least 17 and the form is safe.
+emits it.  `capacity_to_buckets` takes this form only when `15 <= cap`
+(see `Table.capacityToBuckets`), and on wasm32 the overflow check of
+`cap * 8` gives `cap <= 536870911`.  So `c` is at least 17 and the form is
+safe.
 
 This module proves the two forms equal for `2 <= c` and `c <= 2 ^ 32`.  On
 the way it proves `clz32_eq`, which reads the interpreter function `clz32`
