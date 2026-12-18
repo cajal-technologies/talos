@@ -42,6 +42,8 @@ import CodeLib.SepLogic.SmallStepOutcomeAdequacy
 import CodeLib.SepLogic.ByteSlice
 import CodeLib.SepLogic.ByteSliceCopy
 import CodeLib.SepLogic.SmallStepTotalLiftingBits
+import CodeLib.SepLogic.SmallStepTotalLiftingBytesTerminal
+import CodeLib.SepLogic.SmallStepOutcomeAdequacyFrontier
 import CodeLib.Host.UniversalStdIO
 
 /-!
