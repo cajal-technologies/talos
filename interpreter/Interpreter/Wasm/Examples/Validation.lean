@@ -224,6 +224,26 @@ def validEqualTableLimitsValidationModule : Module :=
 def validUnboundedTableValidationModule : Module :=
   { funcs := [], tables := [{ min := 0xffff_ffff }] }
 
+/-! ### Memory declarations
+
+Reversed page limits and the 65536-page bound of 32-bit memories
+(`memory.wast`, "size minimum must not be greater than maximum" / "memory
+size"). 64-bit memories may declare page counts past that bound. -/
+
+def invalidReversedMemoryLimitsValidationModule : Module :=
+  { funcs := [], memory := some { pagesMin := 1, pagesMax := some 0 } }
+
+def invalidMemory32MinOverLimitValidationModule : Module :=
+  { funcs := [], memory := some { pagesMin := 65537 } }
+
+def invalidMemory32MaxOverLimitValidationModule : Module :=
+  { funcs := [], memory := some { pagesMin := 0, pagesMax := some 65537 } }
+
+/-- The 32-bit page limit does not apply to 64-bit memories. -/
+def validMemory64AboveMemory32LimitValidationModule : Module :=
+  { funcs := []
+    memory := some { pagesMin := 65537, pagesMax := some 65538, is64 := true } }
+
 def invalidMemoryFillWithoutMemoryModule : Module :=
   { funcs := [{ body := [.const 0, .const 0, .const 0, .memoryFill] }] }
 
@@ -363,6 +383,45 @@ def invalidIndirectCallTypeModule : Module :=
   { funcs := [{ body := [.const 0, .callIndirect 0 0] }]
     tables := [{ min := 1 }] }
 
+/-- `call_indirect` through an `externref` table (`call_indirect.wast:995`). -/
+def invalidIndirectCallExternrefTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .callIndirect 0 0] }]
+    types := [{}]
+    tables := [{ min := 1, elemType := .externref }] }
+
+/-- `return_call_indirect` through an `externref` table
+(`return_call_indirect.wast:553`). -/
+def invalidReturnCallIndirectExternrefTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .returnCallIndirect 0 0] }]
+    types := [{}]
+    tables := [{ min := 1, elemType := .externref }] }
+
+/-- A concrete function type declared only in `types` also matches `funcref`,
+for both instructions. -/
+def validIndirectCallTypesOnlyFuncTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .callIndirect 0 0] }]
+    types := [{}]
+    tables := [{ min := 1, elemType := .ref true (.concrete 0) }] }
+
+def validReturnCallIndirectTypesOnlyFuncTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .returnCallIndirect 0 0] }]
+    types := [{}]
+    tables := [{ min := 1, elemType := .ref true (.concrete 0) }] }
+
+/-- A struct type is not a function type, even as a concrete table type. -/
+def invalidIndirectCallStructTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .callIndirect 0 0] }]
+    types := [{}]
+    gcTypes := [{ comp := .struct [] }]
+    tables := [{ min := 1, elemType := .ref true (.concrete 0) }] }
+
+/-- A table of a concrete function type matches `funcref`. -/
+def validIndirectCallConcreteFuncTableValidationModule : Module :=
+  { funcs := [{ body := [.const 0, .callIndirect 0 0] }]
+    types := [{}]
+    gcTypes := [{ comp := .func {} }]
+    tables := [{ min := 1, elemType := .ref true (.concrete 0) }] }
+
 def validTable64IndirectCallValidationModule : Module :=
   { funcs :=
       [{ body := [.constI64 0, .callIndirect 0 0], results := [.i32] }]
@@ -435,6 +494,22 @@ def invalidDuplicateCrossKindExportValidationModule : Module :=
     exports := [{ name := "same", funcIdx := 0 }]
     memory := some { pagesMin := 0 }
     memoryExports := [("same", 0)] }
+
+def invalidDuplicateTagExportValidationModule : Module :=
+  { funcs := [{ body := [] }]
+    exports := [{ name := "same", funcIdx := 0 }]
+    tags := [{}]
+    tagExports := [("same", 0)] }
+
+def validTagExportValidationModule : Module :=
+  { funcs := []
+    tags := [{ params := [.i32] }]
+    tagExports := [("t", 0)] }
+
+def invalidTagExportIndexValidationModule : Module :=
+  { funcs := []
+    tags := [{}]
+    tagExports := [("t", 1)] }
 
 def invalidStartSignatureValidationModule : Module :=
   { funcs := [{ params := [.i32], body := [] }]
@@ -1087,6 +1162,74 @@ theorem validator_accepts_equal_table_limits :
 theorem validator_accepts_unbounded_table :
     validationSucceeds validUnboundedTableValidationModule = true := by decide +kernel
 
+theorem validator_rejects_reversed_memory_limits :
+    validationErrorIs invalidReversedMemoryLimitsValidationModule
+      "size minimum must not be greater than maximum" = true := by decide +kernel
+
+theorem validator_rejects_memory32_minimum_over_limit :
+    validationErrorIs invalidMemory32MinOverLimitValidationModule
+      "memory size" = true := by decide +kernel
+
+theorem validator_rejects_memory32_maximum_over_limit :
+    validationErrorIs invalidMemory32MaxOverLimitValidationModule
+      "memory size" = true := by decide +kernel
+
+theorem validator_accepts_memory64_above_memory32_limit :
+    validationSucceeds validMemory64AboveMemory32LimitValidationModule = true := by decide +kernel
+
+/-! Decoded memory bounds must be checked before `UInt32` clamping loses
+information. Successful cases require both decoding and validation to succeed;
+a decoder failure cannot silently fall back to an empty module. -/
+
+private def validateDecodedModule (wat : String) : Except String Unit := do
+  let m ← Wasm.Decoder.Wat.decode wat
+  m.validate
+
+theorem decoder_rejects_reversed_memory64_limits_before_clamping :
+    decodeErrorOf "(module (memory i64 4294967296 4294967295))" =
+      some "size minimum must not be greater than maximum" := by cbv
+
+theorem decoder_rejects_reversed_memory64_limits_above_clamp :
+    decodeErrorOf "(module (memory i64 4294967297 4294967296))" =
+      some "size minimum must not be greater than maximum" := by cbv
+
+theorem decoder_rejects_reversed_imported_memory64_limits :
+    decodeErrorOf "(module (import \"M\" \"m\" (memory i64 4294967296 4294967295)))" =
+      some "size minimum must not be greater than maximum" := by cbv
+
+theorem decoder_rejects_reversed_extra_memory64_limits :
+    decodeErrorOf "(module (memory 0) (memory i64 4294967296 4294967295))" =
+      some "size minimum must not be greater than maximum" := by cbv
+
+-- 2^48 = 281474976710656 pages is inclusive for both declared bounds.
+theorem validator_accepts_decoded_memory64_minimum_at_limit :
+    validateDecodedModule "(module (memory i64 281474976710656))" = .ok () := by cbv
+
+theorem validator_accepts_decoded_memory64_maximum_at_limit :
+    validateDecodedModule "(module (memory i64 0 281474976710656))" = .ok () := by cbv
+
+theorem validator_accepts_decoded_memory64_equal_limits_at_limit :
+    validateDecodedModule
+      "(module (memory i64 281474976710656 281474976710656))" = .ok () := by cbv
+
+theorem decoder_rejects_memory64_minimum_over_limit :
+    decodeErrorOf "(module (memory i64 281474976710657))" = some "memory size" := by cbv
+
+theorem decoder_rejects_memory64_maximum_over_limit :
+    decodeErrorOf "(module (memory i64 0 281474976710657))" = some "memory size" := by cbv
+
+theorem decoder_rejects_memory64_minimum_over_limit_with_maximum :
+    decodeErrorOf "(module (memory i64 281474976710657 281474976710657))" =
+      some "memory size" := by cbv
+
+theorem validator_rejects_decoded_imported_memory32_over_limit :
+    validateDecodedModule "(module (import \"M\" \"m\" (memory 65537)))" =
+      .error "memory size" := by cbv
+
+theorem validator_rejects_decoded_extra_memory32_over_limit :
+    validateDecodedModule "(module (memory 0) (memory 0 65537))" =
+      .error "memory size" := by cbv
+
 theorem validator_rejects_memory_fill_without_memory :
     validationErrorIs invalidMemoryFillWithoutMemoryModule
       "unknown memory" = true := by decide +kernel
@@ -1194,6 +1337,27 @@ theorem validator_rejects_unknown_indirect_call_type :
 theorem validator_accepts_typed_table64_indirect_call :
     validationSucceeds validTable64IndirectCallValidationModule = true := by decide +kernel
 
+theorem validator_rejects_indirect_call_through_externref_table :
+    validationErrorIs invalidIndirectCallExternrefTableValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_rejects_return_call_indirect_through_externref_table :
+    validationErrorIs invalidReturnCallIndirectExternrefTableValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_accepts_indirect_calls_through_types_only_func_table :
+    validationSucceeds validIndirectCallTypesOnlyFuncTableValidationModule = true ∧
+      validationSucceeds validReturnCallIndirectTypesOnlyFuncTableValidationModule = true := by
+  decide +kernel
+
+theorem validator_rejects_indirect_call_through_struct_table :
+    validationErrorIs invalidIndirectCallStructTableValidationModule
+      "type mismatch" = true := by decide +kernel
+
+theorem validator_accepts_indirect_call_through_concrete_func_table :
+    validationSucceeds validIndirectCallConcreteFuncTableValidationModule = true := by
+  decide +kernel
+
 theorem validator_rejects_unknown_ref_func :
     validationErrorIs invalidRefFuncIndexModule
       "unknown function" = true := by decide +kernel
@@ -1249,6 +1413,17 @@ theorem validator_rejects_unknown_function_export :
 theorem validator_rejects_duplicate_cross_kind_export :
     validationErrorIs invalidDuplicateCrossKindExportValidationModule
       "duplicate export name" = true := by decide +kernel
+
+theorem validator_rejects_duplicate_tag_export :
+    validationErrorIs invalidDuplicateTagExportValidationModule
+      "duplicate export name" = true := by decide +kernel
+
+theorem validator_accepts_tag_export :
+    validationSucceeds validTagExportValidationModule = true := by decide +kernel
+
+theorem validator_rejects_unknown_tag_export :
+    validationErrorIs invalidTagExportIndexValidationModule
+      "unknown tag" = true := by decide +kernel
 
 theorem validator_rejects_start_signature :
     validationErrorIs invalidStartSignatureValidationModule

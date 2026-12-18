@@ -596,11 +596,14 @@ def Module.checkInterface (m : Module) : Except String Unit := do
     if (m.tableDecl? index).isNone then throw "unknown table"
   for (_, index) in m.memoryExports do
     if (m.memoryDecl? index).isNone then throw "unknown memory"
+  for (_, index) in m.tagExports do
+    if m.tags[index]?.isNone then throw "unknown tag"
   let names :=
     m.exports.map (·.name) ++
     m.globalExports.map (·.1) ++
     m.tableExports.map (·.1) ++
-    m.memoryExports.map (·.1)
+    m.memoryExports.map (·.1) ++
+    m.tagExports.map (·.1)
   if _h : names.Nodup then pure () else throw "duplicate export name"
   m.checkStart
 
@@ -768,6 +771,28 @@ def Module.vtCompat (m : Module) (actual expected : ValueType) : Bool :=
           (!actualNullable || expectedNullable) &&
             m.heapSubtype actualHeap expectedHeap
       | _, _ => false
+
+/-- `call_indirect` and `return_call_indirect` select their callee from a
+table, so that table's element type must match `funcref`
+(`table.elemType <: ref null func`). Checked for every instruction, like the
+reference checks above, so the partial stack checker cannot skip it. A missing
+table is reported by `Instruction.checkFunctionRefs`.
+
+A concrete element type with no GC definition but an entry in `types` is a
+function type (hand-built modules may fill only `types`); `heapSubtype`
+consults only `gcTypes`, so that case is accepted here explicitly. -/
+def Instruction.checkIndirectCallTable (m : Module) : Instruction → Except String Unit
+  | .callIndirect _ tableIndex | .returnCallIndirect _ tableIndex =>
+      match m.tableDecl? tableIndex with
+      | some table =>
+          let typesOnlyFunc := match table.elemType.reference? with
+            | some (_, .concrete index) =>
+                (m.gcComposite? index).isNone && (m.types[index]?).isSome
+            | _ => false
+          if typesOnlyFunc || m.vtCompat table.elemType .funcref then .ok ()
+          else .error "type mismatch"
+      | none => .ok ()
+  | _ => .ok ()
 
 abbrev CheckedType := Option ValueType
 
@@ -1774,6 +1799,24 @@ def TableDecl.checkDefaultableElement (table : TableDecl) : Except String Unit :
   | .ref false _ => .error "type mismatch"
   | _ => .ok ()
 
+/-- A memory's declared page bounds must be in range for its address type, and
+its minimum size may not exceed its declared maximum. A 32-bit memory holds at
+most 65536 pages (`memory.wast`, "memory size"); the memory64 limit (2^48
+pages) is checked by the decoder, before the page counts are clamped into
+`UInt32`. -/
+def MemDecl.checkLimits (memory : MemDecl) : Except String Unit :=
+  if !memory.is64 && memory.pagesMin.toNat > 65536 then
+    .error "memory size"
+  else
+    match memory.pagesMax with
+    | none => .ok ()
+    | some maximum =>
+        if memory.pagesMin.toNat > maximum.toNat then
+          .error "size minimum must not be greater than maximum"
+        else if !memory.is64 && maximum.toNat > 65536 then
+          .error "memory size"
+        else .ok ()
+
 /-- Run the partial structural validator. `throw` on the first violation. -/
 def Module.validate (m : Module) : Except String Unit := do
   m.checkInterface
@@ -1784,6 +1827,9 @@ def Module.validate (m : Module) : Except String Unit := do
   for (table, index) in m.tables.zipIdx do
     table.checkLimits
     if index ≥ m.importedTables.length then table.checkDefaultableElement
+  -- Memory types: page bounds for every memory, the default one first.
+  for memory in m.memory.toList ++ m.extraMemories do
+    memory.checkLimits
   if m.dataWithoutMemory then throw "unknown memory"
   match m.memory with
   | none => pure ()
@@ -1881,6 +1927,7 @@ def Module.validate (m : Module) : Except String Unit := do
       i.checkGlobalRefs m
       i.checkLocalRefs (f.params.length + f.locals.length)
       i.checkFunctionRefs m
+      i.checkIndirectCallTable m
       i.checkSimdImmediates
       i.checkSelectAnnotation
       match i with

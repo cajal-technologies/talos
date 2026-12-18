@@ -2766,7 +2766,7 @@ call_indirect.wast:935 assert_invalid pass
 call_indirect.wast:948 assert_invalid pass
 call_indirect.wast:961 assert_invalid pass
 call_indirect.wast:977 assert_invalid pass
-call_indirect.wast:995 assert_invalid skipped:assert_invalid: not rejected
+call_indirect.wast:995 assert_invalid pass
 call_indirect.wast:1006 assert_invalid pass
 call_indirect.wast:1013 assert_invalid pass
 call_indirect.wast:1022 assert_invalid pass
@@ -4640,7 +4640,7 @@ exports.wast:55 assert_invalid pass
 exports.wast:59 assert_invalid pass
 exports.wast:63 assert_invalid pass
 exports.wast:67 assert_invalid pass
-exports.wast:71 assert_invalid skipped:assert_invalid: not rejected
+exports.wast:71 assert_invalid pass
 exports.wast:78 module pass
 exports.wast:79 module pass
 exports.wast:80 module pass
@@ -20055,13 +20055,13 @@ memory.wast:31 assert_invalid pass
 memory.wast:35 assert_invalid pass
 memory.wast:39 assert_invalid pass
 memory.wast:43 assert_invalid pass
-memory.wast:49 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:53 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:57 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:61 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:65 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:69 assert_invalid skipped:assert_invalid: not rejected
-memory.wast:73 assert_invalid skipped:assert_invalid: not rejected
+memory.wast:49 assert_invalid pass
+memory.wast:53 assert_invalid pass
+memory.wast:57 assert_invalid pass
+memory.wast:61 assert_invalid pass
+memory.wast:65 assert_invalid pass
+memory.wast:69 assert_invalid pass
+memory.wast:73 assert_invalid pass
 memory.wast:78 assert_invalid pass
 memory.wast:82 assert_invalid pass
 memory.wast:86 assert_invalid pass
@@ -20222,11 +20222,11 @@ memory64.wast:31 assert_invalid pass
 memory64.wast:35 assert_invalid pass
 memory64.wast:39 assert_invalid pass
 memory64.wast:43 assert_invalid pass
-memory64.wast:49 assert_invalid skipped:assert_invalid: not rejected
-memory64.wast:54 assert_invalid skipped:assert_invalid: not rejected
-memory64.wast:58 assert_invalid skipped:assert_invalid: not rejected
-memory64.wast:63 assert_invalid skipped:assert_invalid: not rejected
-memory64.wast:67 assert_invalid skipped:assert_invalid: not rejected
+memory64.wast:49 assert_invalid pass
+memory64.wast:54 assert_invalid pass
+memory64.wast:58 assert_invalid pass
+memory64.wast:63 assert_invalid pass
+memory64.wast:67 assert_invalid pass
 memory64.wast:71 module pass
 memory64.wast:159 assert_return pass
 memory64.wast:160 assert_return pass
@@ -31825,7 +31825,7 @@ return_call_indirect.wast:510 assert_invalid pass
 return_call_indirect.wast:520 assert_invalid pass
 return_call_indirect.wast:530 assert_invalid pass
 return_call_indirect.wast:540 assert_invalid pass
-return_call_indirect.wast:553 assert_invalid skipped:assert_invalid: not rejected
+return_call_indirect.wast:553 assert_invalid pass
 return_call_indirect.wast:564 assert_invalid pass
 return_call_indirect.wast:571 assert_invalid pass
 return_call_indirect.wast:582 assert_invalid pass
