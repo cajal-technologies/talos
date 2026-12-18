@@ -192,10 +192,16 @@ hypothesis. The evidence column names the hypothesis.
   `CollectProof.func2_correct` and
   `Func15Proof.func15_insert_correct` to it and states
   `Project.RustHashMap.mapInsert`, which carries `@[proves]`. Each of the
-  five closers also states `funcNN_correct`, the wrapper contract with no
-  hypothesis, and `mapX_total`, which carries
-  `@[proves Project.RustHashMap.Spec.MapXTotalSpec]` (note W). All five
-  exports are adequate. See note H.
+  five closers also states `mapX_total`, which carries
+  `@[proves Project.RustHashMap.Spec.MapXTotalSpec]` (note W). It applies
+  the driver proof to the body proofs and gives the result to the total
+  closer of `Adequacy.lean`. The driver proofs are
+  `DriverProof.func19_correct_of`,
+  `ContainsKeyDriverProof.func16_correct_of`,
+  `GetDriverProof.func18_correct_of`,
+  `RemoveDriverProof.func6_correct_of` and
+  `InsertDriverProof.func0_correct_of_insert`.
+  All five exports are adequate. See note H.
 - Note N. `ExportWrappers.lean` holds the four wrappers. Each wrapper
   takes its driver contract as a named hypothesis, so no theorem there
   carries `@[proves]`.
@@ -270,18 +276,30 @@ hypothesis. The evidence column names the hypothesis.
   and `Func23Proof.lean` proves absolute 26 from `Func24Spec`. Row
   X-F26-CAP of `scope-and-exclusions.md` is the dead capacity arm of
   absolute 26.
-- Note W. `Adequacy.lean` holds two bridges over the same `EntrySpec`.
-  The partial one applies `twp.to_wp` and the partial frontend, and
-  reaches `Spec.WritesOrOOM`. The total one applies
+- Note W. `Adequacy.lean` holds two bridges, and each one applies an
+  `EntrySpec`. The two bridges start at different configurations.
+  The partial one starts at a `call` of the export wrapper, through
+  `startCallConfig?`, and takes the wrapper contract. It applies
+  `twp.to_wp` and the partial frontend, and reaches `Spec.WritesOrOOM`.
+  The total one enters the body of the wrapper, through
+  `startExportConfig?`. That body is one `call` to the driver, so the
+  start is `entryConfig` at the driver index, and the bridge takes the
+  driver contract. The five `startExportConfig_*` lemmas state these
+  starts. The total one applies
   `wasm_smallStep_heap_globals_runtime_host_store_terminatesWithOutcome_frontier`
   of `codelib/CodeLib/SepLogic/SmallStepOutcomeAdequacyFrontier.lean`,
   which keeps the termination half of the total WP, and reaches
-  `Spec.TerminatesWritingOrOOM`. `StdioContract.lean` in codelib states
-  both shapes.
+  `Spec.TerminatesWritingOrOOM`. Its five closers are
+  `containsKey_total_of_func16`, `get_total_of_func18`,
+  `insert_total_of_func0`, `len_total_of_func19` and
+  `remove_total_of_func6`. `StdioContract.lean` in codelib states both
+  shapes: `PartiallyRuns`, and `Runs`, which is
+  `Universal.RunsExportOutcome`. `Spec.contract_names_start` checks that
+  each export name starts a run in both shapes.
 
 ## File index
 
-`programs/lean/Project/RustHashMap/` holds 166 Lean files. The 80 files
+`programs/lean/Project/RustHashMap/` holds 179 Lean files. The 90 files
 below are the ones that the rows and notes above do not describe, or name
 only in notes A and V. They are grouped by what they prove.
 `Project.lean` imports every proof file; `Program.lean` arrives through
@@ -372,6 +390,26 @@ them.
   to 8391.
 - `Func21Region.lean`: the region half of the small sort, WAT 6193 to
   8501.
+- `SortNetworks.lean`: the two comparator lists `sort9Net` and
+  `sort13Net` of the small sort, read from the store offsets of absolute
+  24, and the kernel checks that they sort.
+
+### The table in memory
+
+- `CtrlWrite.lean`: the write of one control byte, which turns one
+  `i32.store8` into one `List.set`.
+- `FreshTable.lean`: the allocation and the fill of a new table in
+  absolute 17, as the model table `Table.newEmpty`.
+- `OptionOut.lean`: `optionU32At`, the eight-byte `Option<u32>`
+  out-parameter of the compiled insert, absolute 18.
+- `ProbeWasm.lean`: the register updates of the compiled probe loop
+  against the model, and `HashMapAt` and `MapAt`, the ownership of one
+  map value.
+- `ResizeWalk.lean`: the full-byte mask and the proof that the resize
+  walk of absolute 17 visits the full buckets in the order of the model.
+- `SipHoist.lean`: `hashU32_eq_hoist`, which states `SipHash.hashU32` as
+  one `finalize` over the six values that absolute 17 hoists above its
+  rehash loop.
 
 ### The driver read loops and tails
 
@@ -389,6 +427,18 @@ them.
   the same three for the `map_insert` driver.
 - `TailShared.lean`: the eight pure helpers that the two tail proofs
   share.
+- `BorshBridge.lean`: the bytes that the decoder accepts, joined to the
+  entry list of `HashMap.deserializeEntries`.
+
+### Kernel checks
+
+- `TableU32Checks.lean`: kernel checks of the table model on the seeds
+  and the control bytes that runs of the module recorded.
+- `Checks.lean`: six success runs of the five exports, from the start of
+  the total contract. Each run returns normally and writes fixed output
+  bytes, so the `talos.oom` trap does not occur on it.
+  `not_ranOutOfMemory_of_returnsOutput` states that step. The file does
+  not bound the inputs on which the exports succeed.
 
 ## Function index
 
