@@ -1,5 +1,5 @@
 import CodeLib.RustStd.HashMap.Codec
-import CodeLib.SepLogic.BorshSlice
+import CodeLib.SepLogic.ByteSlice
 
 /-!
 # From decoder bytes to the entry list

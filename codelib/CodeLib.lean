@@ -60,7 +60,6 @@ import CodeLib.SepLogic.SmallStepAdequacy
 import CodeLib.SepLogic.SmallStepOutcomeLanguage
 import CodeLib.SepLogic.SmallStepOutcomeAdequacy
 import CodeLib.SepLogic.ByteSlice
-import CodeLib.SepLogic.BorshSlice
 import CodeLib.SepLogic.ByteSliceCopy
 import CodeLib.SepLogic.SmallStepTotalLiftingBits
 import CodeLib.SepLogic.SmallStepTotalLiftingBytesTerminal

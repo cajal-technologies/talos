@@ -1,4 +1,4 @@
-import CodeLib.SepLogic.BorshSlice
+import CodeLib.SepLogic.ByteSlice
 import CodeLib.RustStd.HashMap.Swar
 import Mathlib.Data.List.GetD
 

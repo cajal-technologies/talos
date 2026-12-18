@@ -13,22 +13,27 @@ list without those two facts.
 
 The lemmas do three things:
 
-* split and join a slice at a list boundary (`ByteSlice_append`,
-  `WordSlice_append`);
+* split and join a byte slice at a list boundary (`ByteSlice_append`), and
+  read a one-byte slice as one owned byte (`ByteSlice_singleton`);
 * move between the byte view, the single-word view, and the word-array view
   (`ByteSlice_four_as_word`, `ByteSlice_serialize_as_WordSlice`,
-  `ByteSlice_as_decodedWordSlice`, `arrayAt_eq_wordCells`);
+  `arrayAt_eq_wordCells`);
 * focus one word cell for a load or a store and get the slice back
-  (`ByteSlice_storeWordFocus`, `WordSlice_get`, `WordSlice_set`).
+  (`ByteSlice_storeAnyWordFocus`, `ByteSlice_storeWordFocus`,
+  `WordSlice_get`).
 
-Every definition and theorem is a port of the same-named item in
-`Project.Mergesort.Representations`, which fixes memory `0` and its own copy
-of the `u32` codec (`Project.Mergesort.Spec.u32Codec`).  This module takes
-the memory index as an argument and uses `WordCodec.u32le`.  The two codecs
-have the same `encode` and `decode` bodies, so the byte-level proofs
-(`encodeU32_eq_u32Bytes`, `encodeU32_decodeU32_of_length`) are the same
-proofs.  A follow-up can point `Project.Mergesort.Representations` at this
-module; this module does not change that file.
+`WordCodec.serialize_of_deserialize_eq_some` is the pure reader direction.
+A byte list that `deserialize` accepts is the serialization of the values
+that it returns.
+
+This module states the byte-slice predicates of
+`Project.Mergesort.Representations` with an explicit memory index.  At
+memory `0`, each slice predicate and slice lemma here is the statement of
+its namesake in that file.  `encodeU32_eq_u32Bytes`,
+`encodeU32_decodeU32_of_length`, `decodeWords` and `byteOffset_toNat` have
+the same statements in both files.  Mergesort names
+`u32le_serialize_decodeWords_of_length` `serialize_decodeWords_of_length`.
+`ByteSlice_singleton` has no namesake there.
 
 The definitions live in the namespace `Wasm.SepLogic.Slices`, not in
 `Wasm.SepLogic`.  The mergesort proofs open `Wasm.SepLogic` together with
@@ -39,9 +44,6 @@ mergesort files unchanged.
 
 The module stays at the list level: `append`, `cons`, and `arrayAt`.  It does
 not state byte-window focus lemmas over `take` and `drop`.
-
-Consumer: `CodeLib.SepLogic.BorshSlice`, which states the borsh layouts of
-`CodeLib.RustStd.Borsh` as slices.
 -/
 
 namespace Wasm.WordCodec
@@ -58,6 +60,43 @@ attribute [simp] u32le_width
 @[simp] theorem u32le_serialize_length (values : List UInt32) :
     (u32le.serialize values).length = 4 * values.length := by
   rw [serialize_length]; rfl
+
+/-- Deserialization is injective on its accepted inputs when `encode` undoes
+`decode` on every chunk of width `codec.width`.  This is the inverse of
+`deserialize_serialize`. -/
+theorem serialize_of_deserialize_eq_some (codec : WordCodec W)
+    (hinv : ∀ chunk : List UInt8, chunk.length = codec.width →
+      codec.encode (codec.decode chunk) = chunk) :
+    ∀ (values : List W) (bytes : List UInt8),
+      codec.deserialize bytes = some values → codec.serialize values = bytes := by
+  intro values
+  induction values with
+  | nil =>
+      intro bytes h
+      cases bytes with
+      | nil => rfl
+      | cons first rest =>
+          rw [deserialize] at h
+          split at h
+          · simp at h
+          · obtain ⟨_, _, htail⟩ := Option.map_eq_some_iff.mp h
+            exact absurd htail (List.cons_ne_nil _ _)
+  | cons value values ih =>
+      intro bytes h
+      cases bytes with
+      | nil => simp at h
+      | cons first rest =>
+          rw [deserialize] at h
+          split at h
+          · simp at h
+          · rename_i hlong
+            obtain ⟨tail, htail, hcons⟩ := Option.map_eq_some_iff.mp h
+            obtain ⟨hvalue, htailEq⟩ := List.cons.inj hcons
+            have hchunk : ((first :: rest).take codec.width).length = codec.width := by
+              simp only [List.length_take]; omega
+            subst htailEq
+            rw [serialize_cons, ← hvalue, hinv _ hchunk, ih _ htail]
+            exact List.take_append_drop _ _
 
 end Wasm.WordCodec
 
@@ -148,22 +187,6 @@ theorem byteOffset_toNat (ptr : UInt32) (count : Nat)
     (by simpa only [UInt32.size] using (show count < UInt32.size by omega))
     (by simpa only [UInt32.size] using h)
 
-/-- A word offset inside a non-wrapping range has the expected address. -/
-theorem wordOffset_toNat (ptr : UInt32) (count : Nat)
-    (h : ptr.toNat + 4 * count < UInt32.size) :
-    (ptr + 4 * UInt32.ofNat count).toNat = ptr.toNat + 4 * count := by
-  have hprod : 4 * UInt32.ofNat count = UInt32.ofNat (4 * count) := by
-    rw [UInt32.ofNat_mul]; rfl
-  rw [hprod]
-  exact byteOffset_toNat ptr (4 * count) h
-
-private theorem wordOffset_eq_byteOffset
-    (ptr : UInt32) (values : List UInt32) :
-    ptr + 4 * UInt32.ofNat values.length =
-      ptr + UInt32.ofNat (WordCodec.u32le.serialize values).length := by
-  simp only [WordCodec.u32le_serialize_length]
-  rw [UInt32.ofNat_mul]; rfl
-
 section Ownership
 
 variable {α : Type} [WasmHeapGS α]
@@ -210,11 +233,14 @@ theorem ByteSlice_append (memId : Nat) (ptr : UInt32)
     isplitl_pureexact hnowrap
     · iapply_frame (pointsToBytes_append memId ptr left right).mpr
 
-/-- Exclusive ownership of a byte range whose current contents have no
-meaning. -/
-def OwnedRegion (memId : Nat) (ptr : UInt32) (size : Nat) :
-    IProp (WasmHeapGF α) :=
-  iprop(∃ bytes : List UInt8, ⌜bytes.length = size⌝ ∗ ByteSlice memId ptr bytes)
+/-- A one-byte slice is one owned byte. -/
+theorem ByteSlice_singleton (memId : Nat) (ptr : UInt32) (byte : UInt8) :
+    ByteSlice (α := α) memId ptr [byte] ⊣⊢
+      iprop(⌜ptr.toNat + 1 < UInt32.size⌝ ∗ (⟨memId, ptr⟩ ↦w byte)) := by
+  unfold ByteSlice
+  exact BI.sep_congr .rfl
+    ((pointsToBytes_cons memId ptr byte []).trans
+      ((BI.sep_congr_right (pointsToBytes_nil memId (ptr + 1))).trans BI.sep_emp))
 
 /-! ## Word slices -/
 
@@ -242,36 +268,6 @@ theorem ByteSlice_serialize_as_WordSlice (memId : Nat) (ptr : UInt32)
     isplitl_pureexact halign
     · iexact Hbytes
   · iintro ⟨%_halign, Hbytes⟩
-    iexact Hbytes
-
-/-- An aligned `4 * count`-byte slice is a `count`-word slice.  The theorem
-adds no initialization assumption: the words are the decoded bytes. -/
-theorem ByteSlice_as_decodedWordSlice (memId : Nat) (ptr : UInt32)
-    (bytes : List UInt8) (count : Nat)
-    (halign : ptr.toNat % 4 = 0)
-    (hlength : bytes.length = 4 * count) :
-    ByteSlice (α := α) memId ptr bytes ⊣⊢
-      WordSlice memId ptr (decodeWords bytes) := by
-  have hdecode := u32le_serialize_decodeWords_of_length bytes count hlength
-  have hslice :
-      ByteSlice (α := α) memId ptr
-          (WordCodec.u32le.serialize (decodeWords bytes)) =
-        ByteSlice memId ptr bytes :=
-    congrArg (fun concrete => ByteSlice (α := α) memId ptr concrete) hdecode.1
-  constructor
-  · iintro Hbytes
-    ihave Hencoded :
-        ByteSlice memId ptr (WordCodec.u32le.serialize (decodeWords bytes))
-        $$ [Hbytes]
-    · irw_exact [hslice] with Hbytes
-    iapply (ByteSlice_serialize_as_WordSlice memId ptr
-      (decodeWords bytes) halign).mp
-    iexact Hencoded
-  · iintro Hwords
-    ihave Hencoded := (ByteSlice_serialize_as_WordSlice memId ptr
-      (decodeWords bytes) halign).mpr $$ Hwords
-    ihave Hbytes : ByteSlice memId ptr bytes $$ [Hencoded]
-    · irw_exact [← hslice] with Hencoded
     iexact Hbytes
 
 /-- At a non-wrapping four-byte slot, the byte view and the single-word view
@@ -343,75 +339,6 @@ theorem ByteSlice_storeWordFocus (memId : Nat) (ptr : UInt32)
   ispecialize Hclose $$ %newValue
   iexact Hclose
 
-/-- The empty word slice owns nothing.  This is the dangling-pointer case
-that a driver takes when the input is empty. -/
-theorem WordSlice_nil (memId : Nat) (ptr : UInt32) (halign : ptr.toNat % 4 = 0) :
-    emp ⊢ WordSlice (α := α) memId ptr [] := by
-  iintro _Hemp
-  unfold WordSlice ByteSlice
-  isplitl_pureexact halign
-  isplitl_pureexact (by simpa [UInt32.size] using ptr.toBitVec.isLt)
-  · isimp only [WordCodec.serialize_nil]
-    iapply (pointsToBytes_nil memId ptr).mpr
-    itrivial
-
-/-- Split a word slice at a list boundary, and join two adjacent word
-slices.  The right part starts at `ptr + 4 * count`. -/
-theorem WordSlice_append (memId : Nat) (ptr : UInt32) (xs ys : List UInt32) :
-    WordSlice (α := α) memId ptr (xs ++ ys) ⊣⊢
-      iprop(WordSlice memId ptr xs ∗
-        WordSlice memId (ptr + 4 * UInt32.ofNat xs.length) ys) := by
-  unfold WordSlice ByteSlice
-  simp only [WordCodec.serialize_append, List.length_append,
-    WordCodec.u32le_serialize_length]
-  constructor
-  · iintro ⟨%halign, %hnowrap, Hbytes⟩
-    icases (pointsToBytes_append memId ptr (WordCodec.u32le.serialize xs)
-      (WordCodec.u32le.serialize ys)).mp $$ Hbytes with ⟨Hleft, Hright⟩
-    have hleftNowrap :
-        ptr.toNat + 4 * xs.length < UInt32.size := by omega
-    have hoffset := wordOffset_toNat ptr xs.length hleftNowrap
-    have hrightNowrap :
-        (ptr + 4 * UInt32.ofNat xs.length).toNat +
-            4 * ys.length < UInt32.size := by omega
-    have hrightAlign :
-        (ptr + 4 * UInt32.ofNat xs.length).toNat % 4 = 0 := by
-      rw [hoffset, Nat.add_mod]; omega
-    ihave Hright' :
-        pointsToBytes memId (ptr + 4 * UInt32.ofNat xs.length)
-          (WordCodec.u32le.serialize ys) $$ [Hright]
-    · irw_exact [wordOffset_eq_byteOffset] with Hright
-    isplitl [Hleft]
-    · iframe Hleft
-      ipureexact ⟨halign, hleftNowrap⟩
-    · iframe Hright'
-      ipureexact ⟨hrightAlign, hrightNowrap⟩
-  · iintro ⟨⟨%halign, %hleftNowrap, Hleft⟩,
-        ⟨%_hrightAlign, %hrightNowrap, Hright⟩⟩
-    have hoffset := wordOffset_toNat ptr xs.length hleftNowrap
-    have hnowrap :
-        ptr.toNat + 4 * (xs.length + ys.length) < UInt32.size := by
-      rw [hoffset] at hrightNowrap; omega
-    isplitl_pureexact halign
-    isplitl_pureexact (by simpa only [Nat.mul_add] using hnowrap)
-    iapply_splitl_exact (pointsToBytes_append memId ptr
-      (WordCodec.u32le.serialize xs) (WordCodec.u32le.serialize ys)).mpr with Hleft
-    · irw_exact [← wordOffset_eq_byteOffset] with Hright
-
-/-- Keep a word slice and expose its alignment and no-wrap facts. -/
-theorem WordSlice_facts (memId : Nat) (ptr : UInt32) (values : List UInt32) :
-    WordSlice (α := α) memId ptr values ⊢
-      iprop(WordSlice memId ptr values ∗
-        ⌜ptr.toNat % 4 = 0 ∧
-          ptr.toNat + 4 * values.length < UInt32.size⌝) := by
-  unfold WordSlice ByteSlice
-  iintro ⟨%halign, %hnowrap, Hbytes⟩
-  isplitl [Hbytes]
-  · iframe Hbytes
-    ipureexact ⟨halign, hnowrap⟩
-  · ipureexact ⟨halign,
-      by simpa only [WordCodec.u32le_serialize_length] using hnowrap⟩
-
 /-- `arrayAt` and the `u32le` serialization describe the same bytes. -/
 theorem arrayAt_eq_wordCells (memId : Nat) (ptr : UInt32) (values : List UInt32) :
     arrayAt (α := α) memId ptr values ⊣⊢ WordCells memId ptr values := by
@@ -449,30 +376,6 @@ theorem WordSlice_get (memId : Nat) (ptr : UInt32) (values : List UInt32)
     ihave Hbytes : WordCells memId ptr values $$ [Harray]
     · iapply_exact (arrayAt_eq_wordCells memId ptr values).mp with Harray
     iframe_pureexact using [Hbytes] => ⟨halign, hnowrap⟩
-
-/-- Focus one word cell for a store.  The continuation returns the word slice
-with the list updated at the same index. -/
-theorem WordSlice_set (memId : Nat) (ptr : UInt32) (values : List UInt32)
-    (k : Nat) (newValue : UInt32) (hk : k < values.length) :
-    WordSlice (α := α) memId ptr values ⊢
-      iprop(pointsTo_u32 memId (ptr + 4 * UInt32.ofNat k) values[k] ∗
-        (pointsTo_u32 memId (ptr + 4 * UInt32.ofNat k) newValue -∗
-          WordSlice memId ptr (values.set k newValue))) := by
-  unfold WordSlice ByteSlice
-  iintro ⟨%halign, %hnowrap, Hbytes⟩
-  ihave Harray : arrayAt memId ptr values $$ [Hbytes]
-  · iapply_exact (arrayAt_eq_wordCells memId ptr values).mpr with Hbytes
-  ihave ⟨Hcell, Hclose⟩ := arrayAt_set memId ptr values k newValue hk $$ Harray
-  isplitl_exact Hcell
-  · iintro Hcell
-    ihave Harray := Hclose $$ Hcell
-    ihave Hbytes : WordCells memId ptr (values.set k newValue) $$ [Harray]
-    · iapply_exact (arrayAt_eq_wordCells memId ptr (values.set k newValue)).mp
-        with Harray
-    iframe Hbytes
-    ipureintro
-    refine ⟨halign, ?_⟩
-    simpa using hnowrap
 
 end Ownership
 
