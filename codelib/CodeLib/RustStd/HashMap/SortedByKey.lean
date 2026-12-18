@@ -83,7 +83,7 @@ theorem nodupKeys_of_perm {l m : List (UInt32 × UInt32)} (hp : l.Perm m)
 
 This is the bridge a body proof crosses.  The proof of the compiled sort
 gives the permutation and the key order.  This theorem turns the two into
-the `sortByKey` that `Project.RustHashMap.Spec` names. -/
+`sortByKey`. -/
 theorem eq_sortByKey_of_perm_of_sorted {l out : List (UInt32 × UInt32)}
     (hn : NodupKeys l) (hp : out.Perm l) (hs : SortedByKey out) :
     out = sortByKey l :=

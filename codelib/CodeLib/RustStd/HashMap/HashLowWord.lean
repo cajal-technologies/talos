@@ -5,16 +5,15 @@ import CodeLib.RustStd.HashMap.SipHash
 # The compiled hash agrees with the model on the low word
 
 `SipHash.finalize` closes its last round with `rotl v2 32`.  The compiled
-code of `RawTable::insert` puts `i64.shr_u 32` there instead: see WAT func
-18, lines 4294 to 4299 of `programs/rust/build/rust_hash_map/program.wat`,
-where the closing `i64.rotl` of the model becomes `i64.shr_u`.  The two
+code of `HashMap::insert`, with the hash inlined, puts `i64.shr_u 32` there
+instead: the closing `i64.rotl` of the model becomes `i64.shr_u`.  The two
 words are different in general: `rotl v2 32` moves the low half of `v2` to
 the high half of the result, and `v2 >>> 32` makes the high half zero.
 
 The compiler is correct because only the low 32 bits of the hash are read.
 `Table.h1` reads bits 0 to 31 and `Table.h2` reads bits 25 to 31.  This
 module names that relation `AgreeLow32`, proves it for the compiled
-finalize, and lifts it to both readers.  A body proof of func 17 or func 18
+finalize, and lifts it to both readers.  A body proof of a compiled hash
 can therefore step the shift form and still speak about `SipHash.hashU32`.
 
 `roundLow`, `finalizeLow`, `sipHash13Low` and `hashU32Low` are the compiled

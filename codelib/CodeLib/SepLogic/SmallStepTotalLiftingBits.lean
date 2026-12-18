@@ -1,28 +1,25 @@
 import CodeLib.SepLogic.SmallStepTotalLifting
 
 /-!
-# Total lifting rules for the bit operations of the hash map program
+# Total lifting rules for bit operations, `clz`, `divU` and narrow loads
 
-`CodeLib.SepLogic.SmallStepTotalLifting` carries the total-WP rules of the
-Wasm instructions that the earlier proofs needed.  The compiled hash map
-uses eleven more instructions that had no rule.  This file adds them.
+`CodeLib.SepLogic.SmallStepTotalLifting` carries total-WP rules for many
+Wasm instructions.  This file adds ten more rules in the same
+terminal-generic form.
 
-Nine rules are pure rules.  The interpreter already has a `Step`
+Eight rules are pure rules.  The interpreter already has a `Step`
 constructor for each of those instructions, so each rule is one use of the
-`wasm_twp_pure_rule` macro over that constructor.  The macro is at
-`CodeLib/SepLogic/SmallStepTotalLifting.lean:164`.  The two load rules,
+`wasm_twp_pure_rule` macro over that constructor.  The macro is in
+`CodeLib.SepLogic.SmallStepTotalLifting`.  The two load rules,
 `twp_load8S_gen` and `twp_load32UI64`, are written out, because a load
 reads the heap.
 
 ## Where the instructions come from
 
-The SipHash-1-3 of `std::collections::HashMap` is inlined into five bodies
-of the program: absolute funcs 11, 12, 17, 18 and 20.  The program holds
-442 uses of `i64.xor`, `i64.rotl`, `i64.add` and `i64.and`; `func 17`,
-which rehashes, and `func 18`, which inserts, hold 215 of them.  The
-remaining rules serve the capacity arithmetic of `func 17` and the byte
-loads of the probe loops.  Absolute `func 4`, the borsh decoder, uses none
-of these instructions.  The proofs of all five exports use these rules.
+The SipHash-1-3 of `std::collections::HashMap` uses `i64.xor` and
+`i64.rotl`, and compiled code inlines it into the bodies that hash a key.
+The other rules serve the capacity arithmetic and the probe loops of
+`hashbrown`.
 
 ## One name that is private
 
@@ -37,28 +34,20 @@ directly and `twp_clzI64` names `clz64` directly.
 
 ## Why there is no rule for `unreachable`
 
-The map proof needs no rule for `unreachable`, because no proof steps that
-instruction.  An `unreachable` in a proved body is one of three kinds.
+The proofs of the `rust_hash_map` exports use these rules, and each
+`unreachable` in those bodies is one of three kinds.  No proof steps that
+instruction.
 
-Most stand directly after a call to a function that does not return.
-`call 99`, `call 102`, `call 104` and `call 107` are the panic and abort
-paths that `rustc` emits.  The proof shows that the guard in front of the
-call is false, so control never reaches the block.
+* It stands directly after a call to a function that does not return, such
+  as a panic or abort path that `rustc` emits.  The proof shows that the
+  guard in front of the call is false, so control never reaches the block.
+* It stands after a call that reaches the `talos.oom` exit.  That arm is
+  live.  The `talos.oom` import traps, so the proof ends in the `talos.oom`
+  outcome before the `unreachable`, and the contract states that outcome.
+* It stands after the `end` of a block, with no call in front of it.  The
+  proof shows that every branch to that label is dead.
 
-Four stand after the `talos.oom` exit.  Absolute `func 59` is `call 2` and
-then `unreachable`.  Absolute funcs 58, 61 and 62 each hold `call 59` and
-then `unreachable`.  That arm is live.  Import 2 traps, so the proof
-ends in the `talos.oom` outcome before the `unreachable`, and the contract
-states that outcome.
-
-Two stand after the `end` of a block, with no call in front of them.  One
-is in absolute `func 15` and one is in absolute `func 24`.  The proofs
-show that every branch to that label is dead.
-
-The contracts carry those obligations.  `Project.RustHashMap.Func14Proof`
-shows the three capacity-overflow exits of absolute `func 17` unreachable
-from the precondition of `Func14Spec`, not from any allocator behaviour.
-The decoder carries the same obligation for absolute `func 99`.
+The contracts carry those obligations.
 
 A rule for `unreachable` could not use `wasm_twp_pure_rule`, because the
 step leaves the `.running` expression for `.trapped`, which `twp_pureStep`
@@ -96,11 +85,9 @@ round needs.
 
 -- The same statement as `twp_andI64` in PR #235, under a suffix so that
 -- neither merge order declares the name twice.  When that PR merges, delete
--- this copy and its two `wasm_twp_pures` cases in
--- `Project.RustHashMap.BitPures` and `Project.RustHashMap.LookupPures`.
--- Then rename `twp_andI64_bits` to `twp_andI64` at its uses in the
--- `Project.RustHashMap` proof files.  That PR adds the `wasm_twp_pures`
--- case of `twp_andI64`, so nothing else changes.
+-- this copy and the `wasm_twp_pures` cases that the proofs add for it.
+-- Then rename `twp_andI64_bits` to `twp_andI64` at its uses.  That PR adds
+-- the `wasm_twp_pures` case of `twp_andI64`, so nothing else changes.
 wasm_twp_pure_rule twp_andI64_bits {lhs rhs : UInt64} :
   .andI64, .i64 rhs :: .i64 lhs :: values =>
     .i64 (lhs &&& rhs) :: values := Step.andI64
@@ -139,8 +126,8 @@ wasm_twp_pure_rule twp_clzI64 {value : UInt64} :
 
 /-! ## The `wasm_twp_pures` case of the 64-bit count of leading zeros
 
-The macro at `CodeLib/SepLogic/SmallStepTotalLifting.lean:1662` predates
-this rule, so it has no case for it.  The case below adds one.  The other
+The `wasm_twp_pures` macro in `CodeLib.SepLogic.SmallStepTotalLifting`
+predates this rule, so it has no case for it.  The case below adds one.  The other
 rules of this file get their cases downstream.
 -/
 
@@ -181,8 +168,8 @@ public theorem `extend8To32_eq` gives.  `signExtend` at
 `Interpreter/Wasm/Semantics.lean:42` is public.
 
 The proofs follow `twp_load8U_gen` in
-`SmallStepTotalLiftingBytesTerminal.lean` and `twp_load32` at
-`SmallStepTotalLifting.lean:860`.  Each rule reuses the state lemma that its
+`SmallStepTotalLiftingBytesTerminal.lean` and `twp_load32` in
+`SmallStepTotalLifting.lean`.  Each rule reuses the state lemma that its
 template uses, so this file adds no state-interpretation lemma.
 -/
 

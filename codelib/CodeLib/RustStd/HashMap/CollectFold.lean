@@ -5,25 +5,24 @@ import CodeLib.RustStd.HashMap.TableRefinement
 
 `Table.ofEntries` is `Table.extend` on `Table.empty`: one `Table.reserve`
 with the exact length of the entry list, then one `Table.insert` per entry.
-The compiled `collect_entries`, absolute `func 5` at WAT lines 851 to 974,
-has the same two phases.  It calls `func 17` once with the entry count, and
-then calls `func 18` once per pair, in wire order.
+A compiled `collect_entries` of a `HashMap` has the same two phases.  It
+calls `reserve_rehash_inner` once with the entry count, and then calls the
+insert once per pair, in wire order.
 
-This file names the facts that a body proof of `func 5` needs.
+This file names the facts that a body proof of `collect_entries` needs.
 
 * `reserve_empty` reads the `reserve` of the static empty singleton as
-  `Table.withCapacity`, which is the table that the contract of `func 17`
-  returns.
+  `Table.withCapacity`, which is the table that the reserve returns.
 * `ofEntries_eq_insertAll` puts the two phases together, so the table after
-  the last pair is the one that the contract of `func 5` names.
+  the last pair is the table `Table.ofEntries` of the entry list.
 * `insertAll_prefix` is the loop invariant.  After the first `k` pairs the
   table is still well formed and clean, it keeps its bucket count, and it
   keeps room for the pairs that are left.  That room is the
-  `1 ≤ growthLeft` that the contract of `func 18` asks for.
+  `1 ≤ growthLeft` under which an insert does not resize.
 * `withCapacity_wf`, `withCapacity_clean`, `withCapacity_growthLeft` and
-  `withCapacity_buckets_lt` start the invariant at the table that `func 17`
-  returns.  `Clean.growthLeft_le` bounds `growthLeft` by the bucket count,
-  which is the other hypothesis that `func 18` asks for.
+  `withCapacity_buckets_lt` start the invariant at the table that the
+  reserve returns.  `Clean.growthLeft_le` bounds `growthLeft` by the bucket
+  count.
 
 `TableRefinement.insertAll_inv` proves the same invariant for the whole
 list at once.  A compiled loop needs it one step at a time, with the step

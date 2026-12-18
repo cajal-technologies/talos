@@ -5,8 +5,8 @@ import Interpreter.Wasm.Semantics
 # `capacity_to_buckets` against the compiled `clz` form
 
 `Table.nextPow2` searches 32 steps for the least power of two that is at
-least `n`.  The compiled code does not search.  WAT func 17, lines 3079 to
-3100 of `programs/rust/build/rust_hash_map/program.wat`, computes
+least `n`.  The compiled code of `capacity_to_buckets` does not search.  It
+computes
 
     (0xFFFFFFFF >>> clz (c - 1)) + 1
 

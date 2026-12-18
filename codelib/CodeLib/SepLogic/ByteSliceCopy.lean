@@ -35,12 +35,9 @@ The rule keeps `hpos`.
 
 ## Consumer
 
-The small sort of the quicksort body copies the sorted frame back to the
-buffer at WAT lines 8648 to 8651 of
-`programs/rust/build/rust_hash_map/program.wat`, with `dst = buf`,
-`src = frame` and a length of `8 * len` bytes for `len` at most 32.  The
-branch at WAT lines 8642 to 8647 skips the copy when `len * 8` is zero,
-so `hpos` holds at the call.
+The `rust_hash_map` proofs use this rule where a compiled small sort
+copies a sorted frame back to its buffer.  A branch in front of that copy
+skips it when the length is zero, so `hpos` holds at the call.
 -/
 
 namespace Wasm.SmallStep

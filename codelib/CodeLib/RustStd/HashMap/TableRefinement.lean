@@ -8,8 +8,7 @@ import Mathlib.Data.List.Nodup
 
 `CodeLib.RustStd.HashMap.Table` is the SwissTable of `hashbrown` 0.16.1 at
 the level of control bytes and slots.  `CodeLib.RustStd.HashMap.Basic` is the
-association list that the contracts in `Project.RustHashMap.Spec` speak
-about.  This file proves that `Table.toList` carries each operation of the
+association-list model of `std::collections::HashMap`.  This file proves that `Table.toList` carries each operation of the
 first to the matching operation of the second.
 
 The invariant `WF hash t` says what a table that the Rust code built looks
@@ -2379,9 +2378,9 @@ theorem wf_ofEntries (hash : K → UInt64) (es : List (K × V)) (hn : es.length 
 
 /-! ### The export shapes
 
-Each export of the crate builds the map with `from_iter`, does one
-operation, and writes the map back sorted by key. These are the statements
-that `Project.RustHashMap.Spec` names, on the table instead of the list. -/
+Each export of the `rust_hash_map` crate builds the map with `from_iter`,
+does one operation, and writes the map back sorted by key.  These theorems
+give the result of each such operation on the table instead of the list. -/
 
 theorem get_ofEntries (hash : K → UInt64) (es : List (K × V)) (hn : es.length ≤ 2 ^ 30)
     (k : K) : Table.get hash (ofEntries hash es) k = HashMap.get (HashMap.ofEntries es) k := by

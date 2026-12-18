@@ -57,8 +57,7 @@ def cmpSwap (lt : α → α → Bool) (l : List α) (c : Comparator) : List α :
       (cmpMax lt (l[c.1]'h.1) (l[c.2]'h.2))
   else l
 
-/-- In range a comparator is two `List.set` steps.  This is the shape
-that `PairSlice.swapAt_eq_set_set` gives for the compiled stores. -/
+/-- In range a comparator is two `List.set` steps. -/
 theorem cmpSwap_eq_set_set (lt : α → α → Bool) (l : List α)
     {c : Comparator} (h1 : c.1 < l.length) (h2 : c.2 < l.length) :
     cmpSwap lt l c =

@@ -18,7 +18,7 @@ order declares a name twice.  That PR names the five rules without the
 suffix `_gen`, and the statements are the same.  When that PR merges, delete
 this module and point its importers at
 `CodeLib.SepLogic.SmallStepTotalLiftingBytes`.  Then drop the suffix `_gen`
-at the use sites under `Project.RustHashMap`.
+at the use sites.
 -/
 
 namespace Wasm.SmallStep
