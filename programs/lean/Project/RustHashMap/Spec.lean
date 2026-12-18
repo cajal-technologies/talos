@@ -41,8 +41,11 @@ Each export has two contracts.  `WritesOrOOM` is partial: it classifies every
 finite terminal execution and does not assert termination.
 `TerminatesWritingOrOOM` is total: it exhibits a terminating execution whose
 terminal outcome is one of the same two.  It is an existential over traces,
-so read it beside its partial form, which rules out every other finite
-terminal execution.  `read_all`, the decoder, and the map itself
+so read it beside its partial form, which classifies every finite terminal
+execution.  The two forms start at different configurations.  The partial
+form starts at a `call` of the export, through `startCallConfig?`.  The total
+form enters the body of the export directly, through `startExportConfig?`, as
+`Wasm.RunsExportWithOutcome` does.  `read_all`, the decoder, and the map itself
 all allocate in proportion to the input.  As a result, an allocation failure
 is a reachable terminal outcome for each of these exports.  Both contracts
 admit the `talos.oom` host trap as an alternative to a correct write, in the
@@ -227,7 +230,9 @@ Each contract states the same output as its partial form and adds that a
 terminating execution exists.  The two outcomes are the same: a normal
 return with exactly the expected bytes written, or the allocator
 `talos.oom` trap.  Each one is an existential over traces.  The partial
-form carries the universal half, so the pair gives both. -/
+form carries the universal half.  The partial form starts at a `call` of the
+export, and the total form enters the body of the export directly, so the
+two halves are about two start configurations of the same export. -/
 
 /-- `map_len` terminates and writes the entry count.
 
@@ -302,15 +307,18 @@ def MapRemoveTotalSpec : Prop :=
   ∀ bytes : List UInt8,
     TerminatesWritingOrOOM "map_remove" bytes (removeOutput bytes)
 
-/-- Every name the contracts mention starts a call on the generated module.
-A misspelt name would make its contract false, not vacuous:
-`PartiallyRunsWithOutcome` and `StdioContract.Runs` both need a start
-configuration. -/
+/-- Every name the contracts mention starts a run on the generated module,
+in both start shapes.  A misspelt name would make its contract false, not
+vacuous: `PartiallyRunsWithOutcome` needs a `startCallConfig?` configuration,
+and `StdioContract.Runs` needs a `startExportConfig?` configuration. -/
 theorem contract_names_start :
     ["map_len", "map_get", "map_contains_key", "map_insert", "map_remove"].all
       (fun op =>
         (startCallConfig? (Universal.envFor «module») «module» op
-          (Universal.State.ofInput [])).isSome) = true := by decide +kernel
+          (Universal.State.ofInput [])).isSome &&
+        (startExportConfig? (Universal.envFor «module») «module» op
+          (ExportCall.ofHost «module» (Universal.State.ofInput []))).isSome) =
+      true := by decide +kernel
 
 /-- One `map_insert` output, pinned to the bytes the Rust crate writes for the
 same call.  The input map arrives as `[(2, 20), (1, 10)]`, which is not in key
@@ -351,7 +359,9 @@ well-formed input, where the round trip of the entry list and
 `Borsh.hashMap?_hashMap` turn the byte-level statement into one about the
 association-list model.  All five exports have a reader for their partial
 contract here.  The five total contracts have no reader yet.  A bridge from
-the total form to the partial one would give them these same readers.
+the total form to the partial one would give them these same readers.  The
+two forms start at different configurations, so that bridge must also relate
+a `call` of the export to its body, not only weaken termination.
 Together they exercise all three readers
 (`mapOf`, `keyAndMap` and `keyValueAndMap`), the decode direction of
 `Borsh.u32`, both `Option` tags, the `Borsh.bool` layout, and the map

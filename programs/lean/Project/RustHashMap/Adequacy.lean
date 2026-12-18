@@ -8,12 +8,16 @@ set_option maxHeartbeats 0
 /-!
 # Adequacy for the hash map export calls
 
-This module connects an `EntrySpec` call contract of one export wrapper to
-the two public contracts `Project.RustHashMap.Spec.WritesOrOOM` and
-`Project.RustHashMap.Spec.TerminatesWritingOrOOM`.  It is a port of
-`Project.Mergesort.Adequacy` with three changes:
+This module connects an `EntrySpec` call contract to the two public
+contracts `Project.RustHashMap.Spec.WritesOrOOM` and
+`Project.RustHashMap.Spec.TerminatesWritingOrOOM`.  The partial contract
+starts at a `call` to the export wrapper, so its bridge takes the contract
+of the wrapper.  The total contract enters the wrapper body directly, and
+that body is one `call` to the driver, so its bridge takes the contract of
+the driver.  It is a port of `Project.Mergesort.Adequacy` with three
+changes:
 
-* The bridge is generic in the export name, the wrapper index, and the
+* The bridge is generic in the export name, the function index, and the
   expected output function.  One theorem serves the five exports.
 * The initial heap owns the whole shadow stack, not one fixed frame, so the
   driver proofs can hand any depth of frames to their callees.
@@ -24,7 +28,7 @@ the two public contracts `Project.RustHashMap.Spec.WritesOrOOM` and
 It also adds a total bridge.  The partial bridge classifies the finite
 normal and trapping traces.  The total bridge, through the frontier frontend of
 `CodeLib.SepLogic.SmallStepOutcomeAdequacyFrontier`, also proves termination.
-Both bridges apply the same `EntrySpec`, which is a total-WP contract.
+Both bridges apply an `EntrySpec`, which is a total-WP contract.
 -/
 
 namespace Project.RustHashMap.Adequacy
@@ -78,8 +82,9 @@ abbrev entryConfig (index : Nat) (input : List UInt8) :
 
 /-! ## The five export starts
 
-The public export-call initializer resolves each name to the call
-configuration of its wrapper.  It does not enter a function body directly. -/
+`startCallConfig?` resolves each name to a `call` of its wrapper.  It does
+not enter a function body directly.  `PartiallyRunsWithOutcome` starts
+there. -/
 
 theorem startCallConfig_contains_key (input : List UInt8) :
     startCallConfig? (Universal.envFor Project.RustHashMap.«module»)
@@ -110,6 +115,51 @@ theorem startCallConfig_remove (input : List UInt8) :
       Project.RustHashMap.«module» "map_remove"
       (Universal.State.ofInput input) =
       some (entryConfig 32 input) := by rfl
+
+/-! `startExportConfig?` enters the body of the wrapper directly.  That body
+is one `call` to the driver in an empty frame, so the start configuration is
+`entryConfig` at the driver index.  `Wasm.RunsExportWithOutcome`, and so
+`StdioContract.Runs`, starts there. -/
+
+theorem startExportConfig_contains_key (input : List UInt8) :
+    startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+      Project.RustHashMap.«module» "map_contains_key"
+      (ExportCall.ofHost Project.RustHashMap.«module»
+        (Universal.State.ofInput input)) =
+      some (entryConfig 19 input) := by
+  rw [startExportConfig?_ofHost_zero (by decide +kernel)]; rfl
+
+theorem startExportConfig_get (input : List UInt8) :
+    startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+      Project.RustHashMap.«module» "map_get"
+      (ExportCall.ofHost Project.RustHashMap.«module»
+        (Universal.State.ofInput input)) =
+      some (entryConfig 21 input) := by
+  rw [startExportConfig?_ofHost_zero (by decide +kernel)]; rfl
+
+theorem startExportConfig_insert (input : List UInt8) :
+    startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+      Project.RustHashMap.«module» "map_insert"
+      (ExportCall.ofHost Project.RustHashMap.«module»
+        (Universal.State.ofInput input)) =
+      some (entryConfig 3 input) := by
+  rw [startExportConfig?_ofHost_zero (by decide +kernel)]; rfl
+
+theorem startExportConfig_len (input : List UInt8) :
+    startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+      Project.RustHashMap.«module» "map_len"
+      (ExportCall.ofHost Project.RustHashMap.«module»
+        (Universal.State.ofInput input)) =
+      some (entryConfig 22 input) := by
+  rw [startExportConfig?_ofHost_zero (by decide +kernel)]; rfl
+
+theorem startExportConfig_remove (input : List UInt8) :
+    startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+      Project.RustHashMap.«module» "map_remove"
+      (ExportCall.ofHost Project.RustHashMap.«module»
+        (Universal.State.ofInput input)) =
+      some (entryConfig 9 input) := by
+  rw [startExportConfig?_ofHost_zero (by decide +kernel)]; rfl
 
 /-- Public postcondition before the final machine store is hidden. -/
 def entryPost (expected : List UInt8) (outcome : ObservableOutcome)
@@ -598,7 +648,7 @@ theorem remove_of_func29
 
 /-! ## The total bridge
 
-The same `EntrySpec` gives termination through the frontier frontend.  The
+An `EntrySpec` gives termination through the frontier frontend.  The
 proof of `entry_terminatesWithOutcome_of_spec` is the proof of
 `entry_partiallyMeets_of_spec` with three changes.  It applies the frontier
 frontend in place of `adequate_to_partiallyMeetsOutcome` and the partial
@@ -647,8 +697,10 @@ configuration and its entry contract. -/
 theorem terminatesWritingOrOOM_of_spec
     (name : String) (index : Nat) (expected : List UInt8 → List UInt8)
     (hstart : ∀ input : List UInt8,
-      startCallConfig? (Universal.envFor Project.RustHashMap.«module»)
-        Project.RustHashMap.«module» name (Universal.State.ofInput input) =
+      startExportConfig? (Universal.envFor Project.RustHashMap.«module»)
+        Project.RustHashMap.«module» name
+        (ExportCall.ofHost Project.RustHashMap.«module»
+          (Universal.State.ofInput input)) =
         some (entryConfig index input))
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
       EntrySpec (hlc := hlc) index expected)
@@ -657,59 +709,64 @@ theorem terminatesWritingOrOOM_of_spec
       (expected input) := by
   unfold Project.RustHashMap.Spec.TerminatesWritingOrOOM
     StdioContract.TerminatesWritingOrOOM StdioContract.Runs
+    Universal.RunsExportOutcome RunsExportWithOutcome
   refine ⟨entryConfig index input, hstart input, ?_⟩
   exact entry_terminatesWithOutcome_of_spec index expected hspec input
 
-/-! ## The five public total contracts, conditional on the wrapper contracts -/
+/-! ## The five public total contracts, conditional on the driver contracts
 
-theorem containsKey_total_of_func25
+The hypotheses state the driver contracts as `EntrySpec` terms.  The names
+`Func16Spec`, `Func18Spec`, `Func0Spec`, `Func6Spec` and `Func19Spec` live in
+files that import this one. -/
+
+theorem containsKey_total_of_func16
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
-      Func25Spec (hlc := hlc)) :
+      EntrySpec (hlc := hlc) 19 Project.RustHashMap.Spec.containsKeyOutput) :
     Project.RustHashMap.Spec.MapContainsKeyTotalSpec := by
   unfold Project.RustHashMap.Spec.MapContainsKeyTotalSpec
   intro bytes
-  exact terminatesWritingOrOOM_of_spec "map_contains_key" 28
-    Project.RustHashMap.Spec.containsKeyOutput startCallConfig_contains_key
+  exact terminatesWritingOrOOM_of_spec "map_contains_key" 19
+    Project.RustHashMap.Spec.containsKeyOutput startExportConfig_contains_key
     (fun {_hlc} [_] => hspec) bytes
 
-theorem get_total_of_func26
+theorem get_total_of_func18
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
-      Func26Spec (hlc := hlc)) :
+      EntrySpec (hlc := hlc) 21 Project.RustHashMap.Spec.getOutput) :
     Project.RustHashMap.Spec.MapGetTotalSpec := by
   unfold Project.RustHashMap.Spec.MapGetTotalSpec
   intro bytes
-  exact terminatesWritingOrOOM_of_spec "map_get" 29
-    Project.RustHashMap.Spec.getOutput startCallConfig_get
+  exact terminatesWritingOrOOM_of_spec "map_get" 21
+    Project.RustHashMap.Spec.getOutput startExportConfig_get
     (fun {_hlc} [_] => hspec) bytes
 
-theorem insert_total_of_func27
+theorem insert_total_of_func0
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
-      Func27Spec (hlc := hlc)) :
+      EntrySpec (hlc := hlc) 3 Project.RustHashMap.Spec.insertOutput) :
     Project.RustHashMap.Spec.MapInsertTotalSpec := by
   unfold Project.RustHashMap.Spec.MapInsertTotalSpec
   intro bytes
-  exact terminatesWritingOrOOM_of_spec "map_insert" 30
-    Project.RustHashMap.Spec.insertOutput startCallConfig_insert
+  exact terminatesWritingOrOOM_of_spec "map_insert" 3
+    Project.RustHashMap.Spec.insertOutput startExportConfig_insert
     (fun {_hlc} [_] => hspec) bytes
 
-theorem len_total_of_func28
+theorem len_total_of_func19
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
-      Func28Spec (hlc := hlc)) :
+      EntrySpec (hlc := hlc) 22 Project.RustHashMap.Spec.lenOutput) :
     Project.RustHashMap.Spec.MapLenTotalSpec := by
   unfold Project.RustHashMap.Spec.MapLenTotalSpec
   intro bytes
-  exact terminatesWritingOrOOM_of_spec "map_len" 31
-    Project.RustHashMap.Spec.lenOutput startCallConfig_len
+  exact terminatesWritingOrOOM_of_spec "map_len" 22
+    Project.RustHashMap.Spec.lenOutput startExportConfig_len
     (fun {_hlc} [_] => hspec) bytes
 
-theorem remove_total_of_func29
+theorem remove_total_of_func6
     (hspec : ∀ {hlc : HasLC} [WasmSmallStepGS hlc Universal.State],
-      Func29Spec (hlc := hlc)) :
+      EntrySpec (hlc := hlc) 9 Project.RustHashMap.Spec.removeOutput) :
     Project.RustHashMap.Spec.MapRemoveTotalSpec := by
   unfold Project.RustHashMap.Spec.MapRemoveTotalSpec
   intro bytes
-  exact terminatesWritingOrOOM_of_spec "map_remove" 32
-    Project.RustHashMap.Spec.removeOutput startCallConfig_remove
+  exact terminatesWritingOrOOM_of_spec "map_remove" 9
+    Project.RustHashMap.Spec.removeOutput startExportConfig_remove
     (fun {_hlc} [_] => hspec) bytes
 
 end Project.RustHashMap.Adequacy

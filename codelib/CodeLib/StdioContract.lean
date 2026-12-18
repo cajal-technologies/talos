@@ -58,19 +58,23 @@ def PartiallyRuns (m : Module) (op : String) (input : List UInt8)
 def WritesOrOOM (m : Module) (op : String) (input output : List UInt8) : Prop :=
   PartiallyRuns m op input (fun run => ReturnsOutput run output)
 
-/-- Export `op` of `m`, started on `input` at its call site, reaches a
+/-- Export `op` of `m`, called with no arguments on `input`, reaches a
 terminal outcome, and that outcome either satisfies `post` or is the
 allocator's distinguished OOM outcome.  This is the total form of
-`PartiallyRuns`: it asserts termination.  The start configuration is the
-one `PartiallyRunsWithOutcome` uses, so a proof of `PartiallyRuns` and a
-proof of `Runs` speak about the same run. -/
+`PartiallyRuns`: it asserts termination.
+
+`Runs` is `Universal.RunsExportOutcome`, so it starts where
+`RunsExportWithOutcome` starts: `startExportConfig?` enters the body of the
+exported function directly.  `PartiallyRuns` starts at a `call` instruction
+to that function, through `startCallConfig?`.  The two start configurations
+differ by that one call, so the two predicates do not speak about the same
+run. -/
 def Runs (m : Module) (op : String) (input : List UInt8)
     (post : RunOutcome → Prop) : Prop :=
-  ∃ config,
-    startCallConfig? (Universal.envFor m) m op (Universal.State.ofInput input) =
-      some config ∧
-    SmallStep.TerminatesWithOutcome config (fun outcome final =>
-      let run : RunOutcome := ⟨outcome, final.wasm.host⟩
+  Universal.RunsExportOutcome m op
+    (ExportCall.ofHost m (Universal.State.ofInput input))
+    (fun observed =>
+      let run : RunOutcome := ⟨observed.outcome, observed.final.host⟩
       RanOutOfMemory run ∨ post run)
 
 /-- The total shape of a stdio contract: the run terminates, and a normal
