@@ -1,7 +1,9 @@
 import Project.SwapElements.Program
+import Project.SwapElements.Address
 import CodeLib.SepLogic.SmallStepLifting
 import CodeLib.SepLogic.SmallStepTotalLifting
 import CodeLib.SepLogic.SmallStepAdequacy
+import CodeLib.RustStd.MemArray.SmallStep
 
 /-! # Swap Elements — iris-lean small-step proof
 
@@ -1032,9 +1034,7 @@ theorem func2_smallStep_wp
       ptrA ptrB oldScratch oldA oldB hroomA hroomB)
 
 /-- Small-step Iris proof for the generated `func3` leaf. This is the first
-downstream swap proof that uses iris-lean's `WP` over `Wasm.SmallStep.Step`;
-the legacy theorem below remains temporarily because it additionally proves
-total termination and a large physical framing postcondition. -/
+downstream swap proof that uses iris-lean's `WP` over `Wasm.SmallStep.Step`. -/
 theorem func3_context_smallStep_wp
     [Wasm.SmallStep.WasmSmallStepGS hlc Unit]
     {s : Stuckness} {E : CoPset}
@@ -2264,6 +2264,184 @@ theorem func4_alias_store_terminatesWith
       ptr len i oldSpillPtr oldSpillLen oldScratch oldValue hi hroom
     iframe
 
+/-- Whole-array authoritative swap contract.  Like `func4_distinct_store_terminatesWith`
+but takes `array64At 0 ptr xs` as a single resource instead of two individual cells,
+and states the postcondition as a `Mem.readWords64` list equation. Covers both the
+`i ≠ j` and `i = j` cases internally. -/
+theorem func4_store_terminatesWith_array
+    (wasm : Store Unit) (ptr len i j : UInt32)
+    (xs : List UInt64)
+    (oldSpillPtr oldSpillLen : UInt32)
+    (oldScratch : UInt64)
+    (σ : WasmHeapMap (Option UInt8))
+    (globalσ : WasmGlobalMap Value)
+    (hlen : xs.length = len.toNat)
+    (hi : i < len) (hj : j < len)
+    (hroom : ptr.toNat + 8 * xs.length < UInt32.size)
+    (hagree : heapAgreesWithMem σ
+      (storeResolve (func4ConfigFromStore wasm ptr len i j).store))
+    (hinBounds : heapAddressesInBounds σ
+      (storeResolve (func4ConfigFromStore wasm ptr len i j).store))
+    (hglobals : globalHeapAgrees globalσ wasm.globals)
+    (hresources : ∀ [WasmHeapGS Unit],
+      ([∗map] address ↦ value ∈ σ,
+        pointsTo (GF := WasmHeapGF Unit) (H := WasmHeapMap)
+          address (DFrac.own 1) value) ⊢
+      pointsTo_u64 0 1048552 oldScratch ∗
+      pointsTo_u32 0 1048568 oldSpillPtr ∗
+      pointsTo_u32 0 1048572 oldSpillLen ∗
+      array64At 0 ptr xs)
+    (hglobalOwn : ∀ [WasmGlobalGS Unit],
+      ([∗map] index ↦ value ∈ globalσ,
+        globalPointsTo index value) ⊢
+      globalPointsToAt 0 0 (.i32 1048576)) :
+    Wasm.SmallStep.TerminatesWith
+      (func4ConfigFromStore wasm ptr len i j)
+      (fun values store =>
+        values = [] ∧
+          Mem.readWords64 store.wasm.mem ptr xs.length =
+            (xs.set i.toNat (xs.getD j.toNat 0)).set j.toNat (xs.getD i.toNat 0)) := by
+  have hi' : i.toNat < xs.length := by rw [hlen]; exact_mod_cast hi
+  have hj' : j.toNat < xs.length := by rw [hlen]; exact_mod_cast hj
+  -- Bridge: array64At uses `ptr + 8 * UInt32.ofNat k` addresses;
+  -- the WP rules use `(k <<< (3 % 32)) + ptr` addresses.
+  have haddrI : ptr + 8 * i = (i <<< (3 % 32 : UInt32)) + ptr :=
+    (Project.SwapElements.Spec.elemAddr_of_shl ptr i).symm
+  have haddrJ : ptr + 8 * j = (j <<< (3 % 32 : UInt32)) + ptr :=
+    (Project.SwapElements.Spec.elemAddr_of_shl ptr j).symm
+  have haddr_toNat_I : ((i <<< (3 % 32 : UInt32)) + ptr).toNat = ptr.toNat + 8 * i.toNat := by
+    rw [Project.SwapElements.Spec.elemAddr_of_shl]
+    exact Project.SwapElements.Spec.elemAddr_toNat ptr i (by simp only [UInt32.size] at hroom; omega)
+  have haddr_toNat_J : ((j <<< (3 % 32 : UInt32)) + ptr).toNat = ptr.toNat + 8 * j.toNat := by
+    rw [Project.SwapElements.Spec.elemAddr_of_shl]
+    exact Project.SwapElements.Spec.elemAddr_toNat ptr j (by simp only [UInt32.size] at hroom; omega)
+  have hroomI : ((i <<< (3 % 32 : UInt32)) + ptr).toNat + 8 ≤ 4294967296 := by
+    rw [haddr_toNat_I]; simp only [UInt32.size] at hroom; omega
+  have hroomJ : ((j <<< (3 % 32 : UInt32)) + ptr).toNat + 8 ≤ 4294967296 := by
+    rw [haddr_toNat_J]; simp only [UInt32.size] at hroom; omega
+  by_cases hij : i = j
+  · subst hij
+    apply wasm_smallStep_heap_globals_runtime_store_terminates
+      (α := Unit) (σ := σ) (globalσ := globalσ)
+    · exact hagree
+    · exact hinBounds
+    · exact hglobals
+    · simp only [func4ConfigFromStore]; decide
+    · intro _hlc _gs _legacyPages
+      simp only [func4ConfigFromStore, RuntimeEnv.currentModule_mk1]
+      iintro ⟨Hheap, Hglobals, Hruntime⟩
+      ihave Hresources := hresources $$ Hheap
+      ihave Hglobal := hglobalOwn $$ Hglobals
+      icases Hresources with ⟨Hscratch, HspillPtr, HspillLen, Harray⟩
+      ihave ⟨Hcell, Hback⟩ := array64At_get 0 ptr xs i.toNat hi' $$ Harray
+      ihave Hcell' : pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat] $$ [Hcell]
+      · irw_exact [show ptr + 8 * UInt32.ofNat i.toNat = (i <<< (3 % 32 : UInt32)) + ptr from
+            by rw [UInt32.ofNat_toNat]; exact haddrI] with Hcell
+      have hpost : ∀ values : List Value,
+          (iprop% (pointsTo_u64 0 (ptr + 8 * UInt32.ofNat i.toNat) xs[i.toNat] -∗
+              array64At 0 ptr xs) ∗
+            ⌜values = []⌝ ∗
+            globalPointsToAt 0 0 (.i32 1048576) ∗
+            pointsTo_u64 0 1048552 xs[i.toNat] ∗
+            pointsTo_u32 0 1048568 ptr ∗ pointsTo_u32 0 1048572 len ∗
+            pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat]) ⊢
+          (iprop% ∀ (store : MachineStore Unit)
+              (_observations : List StepKind),
+            stateInterp (GF := WasmHeapGF Unit) store 0 [] 0 -∗
+            ⌜values = [] ∧
+              Mem.readWords64 store.wasm.mem ptr xs.length =
+                (xs.set i.toNat (xs.getD i.toNat 0)).set i.toNat (xs.getD i.toNat 0)⌝) := by
+        intro values
+        iintro ⟨Hback_after, %hvalues, _Hglobal, _Hscratch, _HspillPtr, _HspillLen,
+            Hcell_after⟩
+          %store %_observations Hstate
+        ihave Hcell_conv : pointsTo_u64 0 (ptr + 8 * UInt32.ofNat i.toNat) xs[i.toNat] $$ [Hcell_after]
+        · irw_exact [show ptr + 8 * UInt32.ofNat i.toNat = (i <<< (3 % 32 : UInt32)) + ptr from
+              by rw [UInt32.ofNat_toNat]; exact haddrI] with Hcell_after
+        ihave Harray_restored := Hback_after $$ Hcell_conv
+        imod array64At_words store 0 [] 0 ptr xs hroom $$
+          [$Hstate $Harray_restored] with ⟨_Hstate, _Harray, %hread⟩
+        have heq : (xs.set i.toNat (xs.getD i.toNat 0)).set i.toNat (xs.getD i.toNat 0) = xs :=
+          by simp [List.getD, hi', List.set_getElem_self]
+        ipureexact ⟨hvalues, hread.trans heq.symm⟩
+      iapply twp.mono hpost
+      iapply (twp.frame_l (R := iprop%
+          (pointsTo_u64 0 (ptr + 8 * UInt32.ofNat i.toNat) xs[i.toNat] -∗ array64At 0 ptr xs)))
+      isplitl [Hback]
+      · iexact Hback
+      · iapply twp_func4_alias_smallStep_wp
+            ptr len i oldSpillPtr oldSpillLen oldScratch xs[i.toNat] hi hroomI
+        iframe
+  · have hij' : i.toNat ≠ j.toNat := fun h => hij (UInt32.toNat_inj.mp h)
+    apply wasm_smallStep_heap_globals_runtime_store_terminates
+      (α := Unit) (σ := σ) (globalσ := globalσ)
+    · exact hagree
+    · exact hinBounds
+    · exact hglobals
+    · simp only [func4ConfigFromStore]; decide
+    · intro _hlc _gs _legacyPages
+      simp only [func4ConfigFromStore, RuntimeEnv.currentModule_mk1]
+      iintro ⟨Hheap, Hglobals, Hruntime⟩
+      ihave Hresources := hresources $$ Hheap
+      ihave Hglobal := hglobalOwn $$ Hglobals
+      icases Hresources with ⟨Hscratch, HspillPtr, HspillLen, Harray⟩
+      ihave ⟨HA, HB, Hback⟩ :=
+        array64At_swap_focus 0 ptr xs i.toNat j.toNat hi' hj' hij' $$ Harray
+      ihave HA' : pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat] $$ [HA]
+      · irw_exact [show ptr + 8 * UInt32.ofNat i.toNat = (i <<< (3 % 32 : UInt32)) + ptr from
+            by rw [UInt32.ofNat_toNat]; exact haddrI] with HA
+      ihave HB' : pointsTo_u64 0 ((j <<< (3 % 32 : UInt32)) + ptr) xs[j.toNat] $$ [HB]
+      · irw_exact [show ptr + 8 * UInt32.ofNat j.toNat = (j <<< (3 % 32 : UInt32)) + ptr from
+            by rw [UInt32.ofNat_toNat]; exact haddrJ] with HB
+      ispecialize Hback $$ %xs[j.toNat] %xs[i.toNat]
+      have hpost : ∀ values : List Value,
+          (iprop% (pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[j.toNat] ∗
+              pointsTo_u64 0 ((j <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat] -∗
+              array64At 0 ptr (xs.set i.toNat xs[j.toNat] |>.set j.toNat xs[i.toNat])) ∗
+            ⌜values = []⌝ ∗
+            globalPointsToAt 0 0 (.i32 1048576) ∗
+            pointsTo_u64 0 1048552 xs[i.toNat] ∗
+            pointsTo_u32 0 1048568 ptr ∗ pointsTo_u32 0 1048572 len ∗
+            pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[j.toNat] ∗
+            pointsTo_u64 0 ((j <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat]) ⊢
+          (iprop% ∀ (store : MachineStore Unit)
+              (_observations : List StepKind),
+            stateInterp (GF := WasmHeapGF Unit) store 0 [] 0 -∗
+            ⌜values = [] ∧
+              Mem.readWords64 store.wasm.mem ptr xs.length =
+                (xs.set i.toNat (xs.getD j.toNat 0)).set j.toNat (xs.getD i.toNat 0)⌝) := by
+        intro values
+        iintro ⟨Hback_after, %hvalues, _Hglobal, _Hscratch, _HspillPtr, _HspillLen,
+            HA_after, HB_after⟩
+          %store %_observations Hstate
+        ihave Harray_restored := Hback_after $$ [HA_after HB_after]
+        · iframe
+        have hfit' : ptr.toNat + 8 *
+            (xs.set i.toNat xs[j.toNat] |>.set j.toNat xs[i.toNat]).length < UInt32.size :=
+          by simp only [List.length_set]; exact hroom
+        imod array64At_words store 0 [] 0 ptr
+            (xs.set i.toNat xs[j.toNat] |>.set j.toNat xs[i.toNat]) hfit' $$
+          [$Hstate $Harray_restored] with ⟨_Hstate, _Harray, %hread⟩
+        ipureexact ⟨hvalues, by
+          simp only [List.length_set] at hread
+          simp only [show xs[j.toNat] = xs.getD j.toNat 0 from by simp [List.getD, hj'],
+                     show xs[i.toNat] = xs.getD i.toNat 0 from by simp [List.getD, hi']] at hread
+          exact hread⟩
+      iapply twp.mono hpost
+      iapply (twp.frame_l (R := iprop%
+          (pointsTo_u64 0 ((i <<< (3 % 32 : UInt32)) + ptr) xs[j.toNat] ∗
+           pointsTo_u64 0 ((j <<< (3 % 32 : UInt32)) + ptr) xs[i.toNat] -∗
+           array64At 0 ptr (xs.set i.toNat xs[j.toNat] |>.set j.toNat xs[i.toNat]))))
+      isplitl [Hback]
+      · irw_exact [show (i <<< (3 % 32 : UInt32)) + ptr = ptr + 8 * UInt32.ofNat i.toNat from
+            by rw [UInt32.ofNat_toNat]; exact haddrI.symm,
+          show (j <<< (3 % 32 : UInt32)) + ptr = ptr + 8 * UInt32.ofNat j.toNat from
+            by rw [UInt32.ofNat_toNat]; exact haddrJ.symm] with Hback
+      · iapply twp_func4_happy_smallStep_wp
+            ptr len i j oldSpillPtr oldSpillLen oldScratch xs[i.toNat] xs[j.toNat]
+            hi hj hroomI hroomJ
+        iframe
+
 /-! ## Closed authoritative small-step execution of the spill helper -/
 
 
@@ -2813,5 +2991,137 @@ theorem func0Alias_smallStep :
     simp only [
       show ((0 : UInt32) <<< (3 % 32)) + 0 = 0 by decide] at halias
     iapply_frame halias
+
+
+/-! ## Public initial-store bridge theorem -/
+
+/-- The module's initial Wasm store with array `xs` written at byte offset `ptr`. -/
+def func4InitialStore (ptr : UInt32) (xs : List UInt64) : Store Unit :=
+  { («module».initialStore : Store Unit) with
+    mem := Mem.writeWords64 («module».initialStore : Store Unit).mem ptr xs }
+
+private def func4ScratchHeap : WasmHeapMap (Option UInt8) :=
+  store32Heap (store32Heap (store64Heap ∅ 0 1048552 (0 : UInt64))
+    0 1048568 (0 : UInt32)) 0 1048572 (0 : UInt32)
+
+private theorem func4ScratchHeap_addr_lt
+    (address : MemoryKey) (byte : Option UInt8)
+    (h : get? func4ScratchHeap address = some byte) :
+    address.addr.toNat < 1048576 := by
+  by_contra hlt
+  push Not at hlt
+  have hne : ∀ n : UInt32, n.toNat < 1048576 →
+      (⟨0, n⟩ : MemoryKey) ≠ address :=
+    fun n hn heq => by
+      have h := congrArg UInt32.toNat (congrArg MemoryKey.addr heq)
+      change n.toNat = address.addr.toNat at h
+      omega
+  have hno : get? func4ScratchHeap address = none := by
+    unfold func4ScratchHeap store32Heap store64Heap
+    repeat rw [get?_insert_ne (hne _ (by decide))]
+    exact get?_empty _
+  simp [hno] at h
+
+private theorem func4ScratchHeap_agrees :
+    heapAgreesWithMem func4ScratchHeap
+      (fun id => if id = 0 then some («module».initialStore : Store Unit).mem else none) := by
+  let mem := («module».initialStore : Store Unit).mem
+  have hmem : (fun id : Nat => if id = 0 then some mem else none) 0 = some mem := rfl
+  unfold func4ScratchHeap
+  apply_insert_physical_word32_sound hmem
+  · apply_insert_physical_word32_sound hmem
+    · apply_insert_physical_word64_sound hmem
+      · exact heapAgreesWithMem_empty _
+      · decide +kernel
+    · decide +kernel
+  · decide +kernel
+
+private theorem func4ScratchHeap_inBounds :
+    heapAddressesInBounds func4ScratchHeap
+      (fun id => if id = 0 then some («module».initialStore : Store Unit).mem else none) := by
+  let mem := («module».initialStore : Store Unit).mem
+  have hmem : (fun id : Nat => if id = 0 then some mem else none) 0 = some mem := rfl
+  unfold func4ScratchHeap
+  apply_insert_physical_word32_inBounds hmem
+  · apply_insert_physical_word32_inBounds hmem
+    · apply_insert_physical_word64_inBounds hmem
+      · exact heapAddressesInBounds_empty _
+      · decide +kernel
+    · decide +kernel
+    · decide +kernel
+  · decide +kernel
+  · decide +kernel
+
+private theorem func4ScratchHeap_pointsTo [WasmHeapGS Unit] :
+    ([∗map] address ↦ value ∈ func4ScratchHeap,
+      pointsTo (GF := WasmHeapGF Unit) (H := WasmHeapMap)
+        address (DFrac.own 1) value) ⊢
+      pointsTo_u64 0 1048552 (0 : UInt64) ∗
+      pointsTo_u32 0 1048568 (0 : UInt32) ∗ pointsTo_u32 0 1048572 (0 : UInt32) := by
+  unfold func4ScratchHeap
+  iintro Hheap
+  ihave ⟨Hlen, Hheap⟩ := store32Heap_pointsTo _ 0 1048572 (0 : UInt32)
+    (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) $$ Hheap
+  ihave ⟨Hptr, Hheap⟩ := store32Heap_pointsTo _ 0 1048568 (0 : UInt32)
+    (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) $$ Hheap
+  ihave ⟨Hscratch, _Hempty⟩ := store64Heap_pointsTo
+    (∅ : WasmHeapMap (Option UInt8)) 0 1048552 (0 : UInt64)
+    (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) $$ Hheap
+  iframe
+
+/-- Whole-array export bridge: the initial store with `xs` pre-written at `ptr`
+terminates with `Mem.readWords64` equal to the swapped list.
+No Iris witnesses are required from the caller. -/
+theorem func4_initialStore_terminatesWith_array
+    (ptr len i j : UInt32) (xs : List UInt64)
+    (hlen : xs.length = len.toNat)
+    (hi : i < len) (hj : j < len)
+    (hroom : ptr.toNat + 8 * xs.length < UInt32.size)
+    (hbase : 1048576 ≤ ptr.toNat)
+    (hpages : ptr.toNat + 8 * xs.length ≤
+        («module».initialStore : Store Unit).mem.pages * 65536) :
+    Wasm.SmallStep.TerminatesWith
+      (func4ConfigFromStore (func4InitialStore ptr xs) ptr len i j)
+      (fun values store =>
+        values = [] ∧
+          Mem.readWords64 store.wasm.mem ptr xs.length =
+            (xs.set i.toNat (xs.getD j.toNat 0)).set j.toNat (xs.getD i.toNat 0)) := by
+  set initialMem := («module».initialStore : Store Unit).mem with hinitialMem
+  set wasm : Store Unit := func4InitialStore ptr xs
+  have hresolve_eq : (fun id : Nat =>
+          if id = 0 then some (Mem.writeWords64 initialMem ptr xs) else none) =
+      storeResolve (func4ConfigFromStore wasm ptr len i j).store :=
+    singleMemoryResolve_eq_storeResolve _
+      (Mem.writeWords64 initialMem ptr xs)
+      (by simp [func4ConfigFromStore, wasm, func4InitialStore, hinitialMem])
+      (by change («module».initialStore (α := Unit)).extraMems = []; decide +kernel)
+  apply func4_store_terminatesWith_array wasm ptr len i j xs 0 0 0
+    (heap64Aux func4ScratchHeap ptr xs) func4ExampleGlobals hlen hi hj hroom
+  · rw [← hresolve_eq]
+    exact heap64Aux_agrees func4ScratchHeap initialMem ptr xs
+      func4ScratchHeap_agrees hroom
+  · rw [← hresolve_eq]
+    exact heap64Aux_inBounds func4ScratchHeap initialMem ptr xs
+      func4ScratchHeap_inBounds hroom hpages
+  · have hwasm : wasm.globals = («module».initialStore : Store Unit).globals := by
+      simp [wasm, func4InitialStore]
+    rw [hwasm]
+    exact globalHeapAgrees_singleton (by decide +kernel)
+  · intro _gs
+    have hdisjoint : ∀ (address : MemoryKey) (byte : Option UInt8),
+        get? func4ScratchHeap address = some byte →
+        address.addr.toNat < ptr.toNat :=
+      fun address byte haddr =>
+        Nat.lt_of_lt_of_le (func4ScratchHeap_addr_lt address byte haddr) hbase
+    iintro Hbytes
+    ihave ⟨Harray, Hscr⟩ :=
+      heap64Aux_pointsTo func4ScratchHeap ptr xs hdisjoint hroom $$ Hbytes
+    ihave ⟨H552, H568, H572⟩ := func4ScratchHeap_pointsTo $$ Hscr
+    iframe
+  · intro _gs
+    exact func4ExampleGlobals_pointsTo
 
 end Project.SwapElements.SwapSepLogic
