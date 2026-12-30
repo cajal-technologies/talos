@@ -43,6 +43,7 @@ roots = [
   # --- Examples and regression tests (kept out of the umbrella) ---
   "CodeLib.Examples.Gcd",
   "CodeLib.Examples.GcdCost",
+  "CodeLib.Examples.MemoryPages",
   "CodeLib.Examples.MemFillLoop",
   "CodeLib.Examples.MemCopyLoop",
   "CodeLib.Examples.MergeSort.TotalProof",
