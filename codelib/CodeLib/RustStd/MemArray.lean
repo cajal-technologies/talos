@@ -227,35 +227,6 @@ theorem Mem.words32_slotAddr_toNat (base : UInt32) (k : Nat)
   have := MemRegion.slot32_base_toNat base (UInt32.ofNat k) (by rw [hkn]; omega)
   rw [hkn] at this; exact this
 
-/-- A `write32` disjoint from the whole `[base, base+4n)` region leaves the
-view unchanged. -/
-theorem Mem.words32_write32_outside (m : Mem) (base : UInt32) (n : Nat) (a v : UInt32)
-    (hbnd : base.toNat + 4 * n ≤ 4294967296)
-    (hout : a.toNat + 4 ≤ base.toNat ∨ base.toNat + 4 * n ≤ a.toNat) :
-    (m.write32 a v).words32 base n = m.words32 base n := by
-  apply words32_ext
-  intro k hk
-  have haddr := Mem.words32_slotAddr_toNat base k (by omega)
-  exact Mem.read32_write32_disjoint m a _ v (by rw [haddr]; omega)
-
-/-- One more word: `words32 base (n+1)` is `words32 base n` with the `n`-th
-word appended. -/
-theorem Mem.words32_succ (m : Mem) (base : UInt32) (n : Nat) :
-    m.words32 base (n + 1) = m.words32 base n ++ [m.read32 (base + 4 * UInt32.ofNat n)] := by
-  simp [Mem.words32, List.range_succ, List.map_append]
-
-/-- Writing the `n`-th slot with `w` appends `w` to the length-`n` view (the
-earlier words are framed away). The store-into-a-fresh-slot step shared by
-copy/fill loops over a `u32` array. -/
-theorem Mem.words32_write32_snoc (m : Mem) (base : UInt32) (n : Nat) (w : UInt32)
-    (hbnd : base.toNat + 4 * (n + 1) ≤ 4294967296) :
-    (m.write32 (base + 4 * UInt32.ofNat n) w).words32 base (n + 1)
-      = m.words32 base n ++ [w] := by
-  have haddr := Mem.words32_slotAddr_toNat base n (by omega)
-  rw [Mem.words32_succ,
-      Mem.words32_write32_outside m base n _ w (by omega) (Or.inr (by rw [haddr])),
-      Mem.read32_write32_same]
-
 /-- Write consecutive `u64` values starting at `base`. -/
 def Mem.writeWords64 : Mem → UInt32 → List UInt64 → Mem
   | memory, _, [] => memory
@@ -299,3 +270,5 @@ theorem Mem.readWords64_eq_words64 (m : Mem) (base : UInt32) (n : Nat) :
         intro k _
         simp only [Function.comp_apply]
         rw [hslot]
+
+end Wasm

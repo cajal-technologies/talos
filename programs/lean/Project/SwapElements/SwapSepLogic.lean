@@ -2327,7 +2327,7 @@ theorem func4_store_terminatesWith_array
     · exact hinBounds
     · exact hglobals
     · simp only [func4ConfigFromStore]; decide
-    · intro _hlc _gs
+    · intro _hlc _gs _legacyPages
       simp only [func4ConfigFromStore, RuntimeEnv.currentModule_mk1]
       iintro ⟨Hheap, Hglobals, Hruntime⟩
       ihave Hresources := hresources $$ Hheap
@@ -2379,7 +2379,7 @@ theorem func4_store_terminatesWith_array
     · exact hinBounds
     · exact hglobals
     · simp only [func4ConfigFromStore]; decide
-    · intro _hlc _gs
+    · intro _hlc _gs _legacyPages
       simp only [func4ConfigFromStore, RuntimeEnv.currentModule_mk1]
       iintro ⟨Hheap, Hglobals, Hruntime⟩
       ihave Hresources := hresources $$ Hheap

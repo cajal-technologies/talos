@@ -405,7 +405,7 @@ theorem opt3_func0_store_terminatesWith_array
     · exact hinBounds
     · exact hglobals
     · simp only [opt3ConfigFromStore]; decide
-    · intro gs
+    · intro gs _legacyPages
       iintro ⟨Hheap, Hglobals, Hruntime, _Henv⟩
       ihave Harray := hresources $$ Hheap
       iclear Hglobals Hruntime
