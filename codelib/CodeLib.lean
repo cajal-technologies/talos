@@ -20,6 +20,7 @@ import CodeLib.RustStd.Frame
 import CodeLib.RustStd.Region
 import CodeLib.RustStd.MemArray
 import CodeLib.RustStd.MemArray.SmallStep
+import CodeLib.RustStd.Idioms
 import CodeLib.RustStd.U64.Basic
 import CodeLib.RustStd.U64.AbsDiff
 import CodeLib.RustStd.U64.AbsDiffTotal

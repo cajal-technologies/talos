@@ -507,13 +507,6 @@ private theorem right_slot_address (source : UInt32) {mid j : Nat}
   conv_rhs => rw [hj, UInt32.ofNat_add, UInt32.mul_add]
   ac_rfl
 
-private theorem next_slot_address (base : UInt32) (k : Nat) :
-    base + 4 * UInt32.ofNat k + 4 =
-      base + 4 * UInt32.ofNat (k + 1) := by
-  rw [UInt32.ofNat_add, UInt32.mul_add]
-  simp
-  ac_rfl
-
 private theorem u32_sub_eq_neg_iff_sum_eq {a b r : Nat}
     (hsum : a + r < UInt32.size) (hb : b < UInt32.size) :
     UInt32.ofNat a - UInt32.ofNat b = 0 - UInt32.ofNat r ↔
@@ -1220,7 +1213,7 @@ theorem twp_mergeMainLoop
         rw [UInt32.add_comm, UInt32.ofNat_succ]
       rw [mergeMainLoopBody_tail]
       wasm_twp_pures [twp_localGet twp_const twp_add]
-      rw [UInt32.add_comm (4 : UInt32), next_slot_address]
+      rw [UInt32.add_comm (4 : UInt32), UInt32.add_stride4_add1]
       wasm_twp_pures [twp_localSet]
       wasm_twp_pures [twp_localGet twp_const twp_add] rewriting [hkValue]
       wasm_twp_pures [twp_localSet]
@@ -1292,7 +1285,7 @@ theorem twp_mergeMainLoop
         rw [UInt32.add_comm, UInt32.ofNat_succ]
       rw [mergeMainLoopBody_tail]
       wasm_twp_pures [twp_localGet twp_const twp_add]
-      rw [UInt32.add_comm (4 : UInt32), next_slot_address]
+      rw [UInt32.add_comm (4 : UInt32), UInt32.add_stride4_add1]
       wasm_twp_pures [twp_localSet]
       wasm_twp_pures [twp_localGet twp_const twp_add] rewriting [hkValue]
       wasm_twp_pures [twp_localSet]
@@ -1597,7 +1590,7 @@ theorem twp_mergeLeftRemainder
           4 * UInt32.ofNat (i + state.r) + source + 4 =
             4 * UInt32.ofNat (i + (state.r + 1)) + source := by
         rw [UInt32.add_comm (4 * UInt32.ofNat (i + state.r)) source,
-          next_slot_address, UInt32.add_comm source]
+          UInt32.add_stride4_add1, UInt32.add_comm source]
         congr 3
       have hleftCounterEq :
           UInt32.ofNat i - UInt32.ofNat mid =
@@ -1608,7 +1601,7 @@ theorem twp_mergeLeftRemainder
           omega
         rw [u32_sub_eq_neg_iff_sum_eq hiSuccSize hmidSize]; omega
       wasm_twp_pures [twp_localGet twp_const twp_add]
-      rw [UInt32.add_comm (4 : UInt32), next_slot_address]
+      rw [UInt32.add_comm (4 : UInt32), UInt32.add_stride4_add1]
       wasm_twp_localSet [List.length, List.set]
       wasm_twp_pures [twp_localGet twp_const twp_add]
       rw [UInt32.add_comm (4 : UInt32), hsourceNext]
@@ -1952,13 +1945,13 @@ theorem twp_mergeRightRemainder
           4 * UInt32.ofNat (j + state.r) + source + 4 =
             4 * UInt32.ofNat (j + (state.r + 1)) + source := by
         rw [UInt32.add_comm (4 * UInt32.ofNat (j + state.r)) source,
-          next_slot_address, UInt32.add_comm source]
+          UInt32.add_stride4_add1, UInt32.add_comm source]
         congr 3
       have hdestinationNext :
           4 * UInt32.ofNat (k + state.r) + scratch + 4 =
             4 * UInt32.ofNat (k + (state.r + 1)) + scratch := by
         rw [UInt32.add_comm (4 * UInt32.ofNat (k + state.r)) scratch,
-          next_slot_address, UInt32.add_comm scratch]
+          UInt32.add_stride4_add1, UInt32.add_comm scratch]
         congr 3
       have hkStep :
           UInt32.ofNat (k + state.r) + 1 =
