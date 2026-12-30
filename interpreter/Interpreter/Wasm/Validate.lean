@@ -84,21 +84,51 @@ def Module.dataSegmentCount (m : Module) : Nat :=
   | some memory => memory.data.length
   | none => 0
 
-def Instruction.isScalarMemoryAccess : Instruction → Bool
-  | .load8U _ | .load8S _ | .load16U _ | .load16S _ | .load32 _
-  | .store8 _ | .store16 _ | .store32 _
-  | .load64 _ | .store64 _
+/-- Scalar load/store signature once the selected memory's address width is
+known. The operand list is top-of-stack first, matching `straightSig`. -/
+def Instruction.scalarMemorySig
+    (addressType : ValueType) : Instruction →
+      Option (List ValueType × List ValueType)
+  | .load8U _ | .load8S _ | .load16U _ | .load16S _ | .load32 _ =>
+      some ([addressType], [.i32])
+  | .store8 _ | .store16 _ | .store32 _ =>
+      some ([.i32, addressType], [])
+  | .load64 _
   | .load8UI64 _ | .load8SI64 _ | .load16UI64 _ | .load16SI64 _
-  | .load32UI64 _ | .load32SI64 _
-  | .store8I64 _ | .store16I64 _ | .store32I64 _
-  | .f32Load _ | .f64Load _ | .f32Store _ | .f64Store _ => true
-  | _ => false
+  | .load32UI64 _ | .load32SI64 _ =>
+      some ([addressType], [.i64])
+  | .store64 _ | .store8I64 _ | .store16I64 _ | .store32I64 _ =>
+      some ([.i64, addressType], [])
+  | .f32Load _ => some ([addressType], [.f32])
+  | .f64Load _ => some ([addressType], [.f64])
+  | .f32Store _ => some ([.f32, addressType], [])
+  | .f64Store _ => some ([.f64, addressType], [])
+  | _ => none
 
-def Instruction.isSimdMemoryAccess : Instruction → Bool
-  | .v128Load _ | .v128Store _
-  | .v128LoadExt _ _ _ | .v128LoadSplat _ _ | .v128LoadZero _ _
-  | .v128LoadLane _ _ _ | .v128StoreLane _ _ _ => true
-  | _ => false
+/-- SIMD load/store signature once the selected memory's address width is
+known. The operand list is top-of-stack first, matching `straightSig`. -/
+def Instruction.simdMemorySig
+    (addressType : ValueType) : Instruction →
+      Option (List ValueType × List ValueType)
+  | .v128Load _ | .v128LoadExt _ _ _
+  | .v128LoadSplat _ _ | .v128LoadZero _ _ =>
+      some ([addressType], [.v128])
+  | .v128Store _ => some ([.v128, addressType], [])
+  | .v128LoadLane _ _ _ =>
+      some ([.v128, addressType], [.v128])
+  | .v128StoreLane _ _ _ =>
+      some ([.v128, addressType], [])
+  | _ => none
+
+/-- Whether `i` is a scalar (non-SIMD) memory-accessing instruction. Defined
+from `scalarMemorySig` so the two cannot drift. -/
+def Instruction.isScalarMemoryAccess (i : Instruction) : Bool :=
+  (i.scalarMemorySig .i32).isSome
+
+/-- Whether `i` is a SIMD memory-accessing instruction. Defined from
+`simdMemorySig`, for the same reason as `isScalarMemoryAccess`. -/
+def Instruction.isSimdMemoryAccess (i : Instruction) : Bool :=
+  (i.simdMemorySig .i32).isSome
 
 def Instruction.checkBulkMemoryRefs
     (m : Module) : Instruction → Except String Unit
@@ -267,7 +297,7 @@ theorem Instruction.checkBulkMemoryRefs_scalar_ok
     (h : operation.checkBulkMemoryRefs m = .ok ()) :
     (m.memoryDecl? 0).isSome = true := by
   cases operation <;>
-    simp_all [Instruction.isScalarMemoryAccess,
+    simp_all [Instruction.isScalarMemoryAccess, Instruction.scalarMemorySig,
       Instruction.checkBulkMemoryRefs, Option.isSome_iff_ne_none,
       Option.isNone_iff_eq_none]
 
@@ -278,7 +308,7 @@ theorem Instruction.checkBulkMemoryRefs_indexedScalar_ok
       .ok ()) :
     (m.memoryDecl? memoryIndex).isSome = true := by
   cases operation <;>
-    simp_all [Instruction.isScalarMemoryAccess,
+    simp_all [Instruction.isScalarMemoryAccess, Instruction.scalarMemorySig,
       Instruction.checkBulkMemoryRefs, Option.isSome_iff_ne_none,
       Option.isNone_iff_eq_none]
 
@@ -1015,45 +1045,11 @@ model; as a segment item it is checked by `Module.unknownFuncRefCompat`. -/
 def Module.refFuncType? (m : Module) (functionIndex : Nat) : Option ValueType :=
   (m.funcTypeIdx? functionIndex).map fun typeIndex => .ref false (.concrete typeIndex)
 
-/-- Scalar load/store signature once the selected memory's address width is
-known. The operand list is top-of-stack first, matching `straightSig`. -/
-def Instruction.scalarMemorySig
-    (addressType : ValueType) : Instruction →
-      Option (List ValueType × List ValueType)
-  | .load8U _ | .load8S _ | .load16U _ | .load16S _ | .load32 _ =>
-      some ([addressType], [.i32])
-  | .store8 _ | .store16 _ | .store32 _ =>
-      some ([.i32, addressType], [])
-  | .load64 _
-  | .load8UI64 _ | .load8SI64 _ | .load16UI64 _ | .load16SI64 _
-  | .load32UI64 _ | .load32SI64 _ =>
-      some ([addressType], [.i64])
-  | .store64 _ | .store8I64 _ | .store16I64 _ | .store32I64 _ =>
-      some ([.i64, addressType], [])
-  | .f32Load _ => some ([addressType], [.f32])
-  | .f64Load _ => some ([addressType], [.f64])
-  | .f32Store _ => some ([.f32, addressType], [])
-  | .f64Store _ => some ([.f64, addressType], [])
-  | _ => none
-
 def Simd.Shape.scalarType : Simd.Shape → ValueType
   | .i8x16 | .i16x8 | .i32x4 => .i32
   | .i64x2 => .i64
   | .f32x4 => .f32
   | .f64x2 => .f64
-
-def Instruction.simdMemorySig
-    (addressType : ValueType) : Instruction →
-      Option (List ValueType × List ValueType)
-  | .v128Load _ | .v128LoadExt _ _ _
-  | .v128LoadSplat _ _ | .v128LoadZero _ _ =>
-      some ([addressType], [.v128])
-  | .v128Store _ => some ([.v128, addressType], [])
-  | .v128LoadLane _ _ _ =>
-      some ([.v128, addressType], [.v128])
-  | .v128StoreLane _ _ _ =>
-      some ([.v128, addressType], [])
-  | _ => none
 
 /-- The `(pops, pushes)` operand-stack signature of a straight-line
 instruction (top of stack first in each list), or `none` to bail out
@@ -1367,6 +1363,37 @@ def Module.checkBrOnCast (m : Module) (state : CheckState) (labels : List LabelT
         pure { rest with stack := arguments.drop 1 ++ rest.stack }
   return { below with stack := some fallthrough :: below.stack }
 
+/-- Shared entry step for `block`/`loop`/`try_table`. -/
+def CheckState.enterBlock
+    (m : Module) (state : CheckState)
+    (paramArity resultArity : Nat) (paramTypes resultTypes : List ValueType) :
+    Except String
+      (Option (List ValueType) × Option (List ValueType) ×
+        CheckState × CheckState) := do
+  let parameterTypes? := declaredTypes? paramArity paramTypes
+  let resultTypes? := declaredTypes? resultArity resultTypes
+  let (parameters, outer) ← match parameterTypes? with
+    | some types => do
+        let outer ← state.applySig m (types.reverse, [])
+        pure (types.reverse.map some, outer)
+    | none => state.popAnyN paramArity
+  return (parameterTypes?, resultTypes?,
+    { stack := parameters, unreachable := false, initialized := state.initialized },
+    outer)
+
+/-- Shared exit step for `block`/`loop`/`try_table`. -/
+def CheckState.exitBlock
+    (m : Module) (state outer : CheckState)
+    (resultArity : Nat) (resultTypes? : Option (List ValueType))
+    (bodyState : CheckState) : Except String CheckState := do
+  let fallthrough ← match resultTypes? with
+    | some types => bodyState.requireTypes m types
+    | none => bodyState.requireArity resultArity
+  return { stack := fallthrough ++ outer.stack
+           unreachable := state.unreachable
+           initialized := state.initialized
+           transfers := lowerTransfers bodyState.transfers ++ state.transfers }
+
 /-- Recursively check a program. `none` means an unsupported instruction was
 encountered, so callers conservatively accept the whole function. -/
 def Program.checkTypes
@@ -1458,13 +1485,8 @@ def Program.checkTypes
           pure (some fallthrough)
       | .tryTable paramArity resultArity catches body
           paramTypes resultTypes => do
-          let parameterTypes? := declaredTypes? paramArity paramTypes
-          let resultTypes? := declaredTypes? resultArity resultTypes
-          let (parameters, outer) ← match parameterTypes? with
-            | some types => do
-                let outer ← state.applySig m (types.reverse, [])
-                pure (types.reverse.map some, outer)
-            | none => state.popAnyN paramArity
+          let (_, resultTypes?, inner, outer) ←
+            state.enterBlock m paramArity resultArity paramTypes resultTypes
           for clause in catches do
             let (label, caughtTypes) ← match clause with
               | .catch tagIndex label =>
@@ -1485,65 +1507,33 @@ def Program.checkTypes
                 if !resultTypesCompat m caughtTypes labelTypes.reverse then
                   throw "type mismatch"
             | none => pure ()
-          let inner : CheckState :=
-            { stack := parameters, unreachable := false, initialized := state.initialized }
           let some bodyState ←
               Program.checkTypes m locals functionResults
                 ((resultArity, resultTypes?) :: labels) body inner
             | return none
-          let fallthrough ← match resultTypes? with
-            | some types => bodyState.requireTypes m types
-            | none => bodyState.requireArity resultArity
-          pure (some
-            { stack := fallthrough ++ outer.stack
-              unreachable := state.unreachable
-              initialized := state.initialized
-              transfers :=
-                lowerTransfers bodyState.transfers ++ state.transfers })
+          let finalState ←
+            state.exitBlock m outer resultArity resultTypes? bodyState
+          pure (some finalState)
       | .block paramArity resultArity body paramTypes resultTypes => do
-          let parameterTypes? := declaredTypes? paramArity paramTypes
-          let resultTypes? := declaredTypes? resultArity resultTypes
-          let (parameters, outer) ← match parameterTypes? with
-            | some types => do
-                let outer ← state.applySig m (types.reverse, [])
-                pure (types.reverse.map some, outer)
-            | none => state.popAnyN paramArity
-          let inner : CheckState :=
-            { stack := parameters, unreachable := false, initialized := state.initialized }
+          let (_, resultTypes?, inner, outer) ←
+            state.enterBlock m paramArity resultArity paramTypes resultTypes
           let some bodyState ←
               Program.checkTypes m locals functionResults
                 ((resultArity, resultTypes?) :: labels) body inner
             | return none
-          let fallthrough ← match resultTypes? with
-            | some types => bodyState.requireTypes m types
-            | none => bodyState.requireArity resultArity
-          pure (some
-            { stack := fallthrough ++ outer.stack
-              unreachable := state.unreachable
-              initialized := state.initialized
-              transfers := lowerTransfers bodyState.transfers ++ state.transfers })
+          let finalState ←
+            state.exitBlock m outer resultArity resultTypes? bodyState
+          pure (some finalState)
       | .loop paramArity resultArity body paramTypes resultTypes => do
-          let parameterTypes? := declaredTypes? paramArity paramTypes
-          let resultTypes? := declaredTypes? resultArity resultTypes
-          let (parameters, outer) ← match parameterTypes? with
-            | some types => do
-                let outer ← state.applySig m (types.reverse, [])
-                pure (types.reverse.map some, outer)
-            | none => state.popAnyN paramArity
-          let inner : CheckState :=
-            { stack := parameters, unreachable := false, initialized := state.initialized }
+          let (parameterTypes?, resultTypes?, inner, outer) ←
+            state.enterBlock m paramArity resultArity paramTypes resultTypes
           let some bodyState ←
               Program.checkTypes m locals functionResults
                 ((paramArity, parameterTypes?) :: labels) body inner
             | return none
-          let fallthrough ← match resultTypes? with
-            | some types => bodyState.requireTypes m types
-            | none => bodyState.requireArity resultArity
-          pure (some
-            { stack := fallthrough ++ outer.stack
-              unreachable := state.unreachable
-              initialized := state.initialized
-              transfers := lowerTransfers bodyState.transfers ++ state.transfers })
+          let finalState ←
+            state.exitBlock m outer resultArity resultTypes? bodyState
+          pure (some finalState)
       | .iff paramArity resultArity thenBody elseBody
           paramTypes resultTypes => do
           let afterCondition ← state.popExpected m .i32
@@ -2068,6 +2058,16 @@ theorem Instruction.checkElementTypes_arrayElem_ok
     simp only [Instruction.checkElementTypes, helement, hsegment] at h <;>
     split at h <;> simp_all
 
+/-- A segment's declared offset is `addressType`-compatible. -/
+def Module.checkSegmentOffset (m : Module)
+    (offsetType : Option ValueType) (offsetExpr : Program)
+    (offsetExprPresent : Bool) (addressType : ValueType) :
+    Except String Unit := do
+  if let some sourceType := offsetType then
+    if !m.vtCompat sourceType addressType then throw "type mismatch"
+  if offsetExprPresent then
+    m.checkConstProgram offsetExpr addressType
+
 /-- A table's declared limits must be in range for its address type, and its
 minimum size may not exceed its declared maximum. Decoded modules already have
 in-range limits (the parser bounds them); the 32-bit range check guards
@@ -2136,13 +2136,8 @@ def Module.validate (m : Module) : Except String Unit := do
         | some _ =>
             let some selectedMemory := m.memoryDecl? segment.memIdx
               | throw "unknown memory"
-            let addressType := selectedMemory.addressType
-            match segment.offsetType with
-            | some sourceType =>
-                if !m.vtCompat sourceType addressType then throw "type mismatch"
-            | none => pure ()
-            if segment.offsetExprPresent then
-              m.checkConstProgram segment.offsetExpr addressType
+            m.checkSegmentOffset segment.offsetType segment.offsetExpr
+              segment.offsetExprPresent selectedMemory.addressType
   for segment in m.elements do
     segment.checkTableRef m
     for functionIndex in segment.funcs do
@@ -2162,13 +2157,8 @@ def Module.validate (m : Module) : Except String Unit := do
         let some table := m.tableDecl? tableIndex
           | throw "unknown table"
         if !m.storedRefCompat segmentType table.elemType then throw "type mismatch"
-        let addressType := table.addressType
-        match segment.offsetType with
-        | some sourceType =>
-            if !m.vtCompat sourceType addressType then throw "type mismatch"
-        | none => pure ()
-        if segment.offsetExprPresent then
-          m.checkConstProgram segment.offsetExpr addressType
+        m.checkSegmentOffset segment.offsetType segment.offsetExpr
+          segment.offsetExprPresent table.addressType
   -- GC instruction immediates index the GC type table only. Value types use
   -- `Module.typeIndexKnown`, which also accepts an index into `types`; the two
   -- agree on decoded modules, which fill both tables in parallel.
