@@ -41,6 +41,7 @@ import CodeLib.RustStd.HashMap.SortingNetwork
 import CodeLib.SepLogic.IrisCompat
 import CodeLib.SepLogic.Tactics
 import CodeLib.SepLogic.WasmHeap
+import CodeLib.SepLogic.PointsToBytesSlice
 import CodeLib.SepLogic.WasmRules
 import CodeLib.SepLogic.SmallStepLanguage
 import CodeLib.SepLogic.SmallStepState
