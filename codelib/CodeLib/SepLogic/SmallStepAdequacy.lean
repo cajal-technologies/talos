@@ -151,8 +151,7 @@ theorem wasm_smallStep_adequacy
     iexists (∅ : WasmElementSegmentMap (Option (List (Option Nat))))
     iexists (∅ : WasmRuntimeModuleMap Module)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨heapAgreesWithMem_empty _,
       heapAddressesInBounds_empty _,
@@ -249,8 +248,7 @@ theorem wasm_smallStep_stronglyNormalizing
     iexists (∅ : WasmElementSegmentMap (Option (List (Option Nat))))
     iexists (∅ : WasmRuntimeModuleMap Module)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨heapAgreesWithMem_empty _,
       heapAddressesInBounds_empty _,
@@ -347,8 +345,7 @@ theorem wasm_smallStep_heap_globals_runtime_tags_stronglyNormalizing
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨hagree, hinBounds, hglobals,
       dataSegmentHeapAgrees_empty _,
@@ -570,8 +567,7 @@ theorem wasm_smallStep_runtime_tags_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨heapAgreesWithMem_empty _,
       heapAddressesInBounds_empty _,
@@ -682,8 +678,7 @@ theorem wasm_smallStep_runtime_instance_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstancesState HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨heapAgreesWithMem_empty _,
       heapAddressesInBounds_empty _,
@@ -782,8 +777,7 @@ theorem wasm_smallStep_instance_host_state_adequacy
       config.store.runtime.currentModule)
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentHost)
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstancesState HinstanceState HhostEnvAuth' HhostState Hexc
     ipureexact ⟨heapAgreesWithMem_empty _,
       heapAddressesInBounds_empty _,
@@ -868,8 +862,7 @@ theorem wasm_smallStep_heap_adequacy
     iexists (∅ : WasmElementSegmentMap (Option (List (Option Nat))))
     iexists (∅ : WasmRuntimeModuleMap Module)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_empty.to_eq, BI.emp_sep.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨hagree, hinBounds,
       globalHeapAgrees_empty _,
@@ -936,8 +929,7 @@ theorem wasm_smallStep_heap_globals_runtime_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨hagree, hinBounds, hglobals,
       dataSegmentHeapAgrees_empty _,
@@ -1016,8 +1008,7 @@ theorem wasm_smallStep_heap_globals_runtime_store_adequacy
       config.store.runtime.currentModule)
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentHost)
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth' HhostState Hexc
     ipureexact ⟨hagree, hinBounds, hglobals,
       dataSegmentHeapAgrees_empty _,
@@ -1219,8 +1210,7 @@ theorem wasm_smallStep_heap_globals_runtime_store_terminates
       iexists (PartialMap.singleton config.store.runtime.entry.id
         config.store.runtime.currentModule)
       iexists (∅ : WasmHostEnvMap (HostEnv α))
-      unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-      simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+      wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
       iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
       ipureexact ⟨hagree, hinBounds, hglobals,
         dataSegmentHeapAgrees_empty _,
@@ -1340,8 +1330,7 @@ theorem wasm_smallStep_heap_globals_runtime_host_store_adequacy
       config.store.runtime.currentModule)
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentHost)
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth' HhostState Hexc
     ipureexact ⟨hagree, hinBounds, hglobals,
       dataSegmentHeapAgrees_empty _,
@@ -1593,8 +1582,7 @@ theorem wasm_smallStep_heap_globals_runtime_host_store_terminates
         config.store.runtime.currentModule)
       iexists (PartialMap.singleton config.store.runtime.entry.id
         config.store.runtime.currentHost)
-      unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-      simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+      wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
       iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth' HhostState Hexc
       ipureexact ⟨hagree, hinBounds, hglobals,
         dataSegmentHeapAgrees_empty _,
@@ -1803,8 +1791,7 @@ theorem wasm_smallStep_heap_store_terminates
       iexists (PartialMap.singleton config.store.runtime.entry.id
         config.store.runtime.currentModule)
       iexists (∅ : WasmHostEnvMap (HostEnv α))
-      unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-      simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+      wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
       iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
       ipureexact ⟨hagree, hinBounds, globalHeapAgrees_empty _,
         dataSegmentHeapAgrees_empty _,
@@ -1975,8 +1962,7 @@ theorem wasm_smallStep_heap_globals_segments_runtime_store_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe_pureexact using [∗ #] => ⟨hagree, hinBounds, hglobals, hsegments,
       tableHeapAgrees_empty _,
       elementSegmentHeapAgrees_empty _,
@@ -2131,8 +2117,7 @@ theorem wasm_smallStep_heap_globals_segments_tables_runtime_store_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe_pureexact using [∗ #] => ⟨hagree, hinBounds, hglobals, hsegments,
       htables,
       helementSegments,
@@ -2334,8 +2319,7 @@ theorem wasm_smallStep_heap_runtime_instance_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstances HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨hagree, hinBounds, globalHeapAgrees_empty _,
       dataSegmentHeapAgrees_empty _,
@@ -2417,8 +2401,7 @@ theorem wasm_smallStep_heap_runtime_instances_adequacy
     iexists (PartialMap.singleton config.store.runtime.entry.id
       config.store.runtime.currentModule)
     iexists (∅ : WasmHostEnvMap (HostEnv α))
-    unfold runtimeModuleElem runtimeInstancesOwn hostStateAuth currentInstanceAuth currentInstanceAuthN
-    simp only [BI.BigSepM.bigSepM_singleton.to_eq]
+    wasm_unfold_stateInterp [BI.BigSepM.bigSepM_singleton.to_eq]
     iframe Hheap Hglobals Hsegments Htables HelementSegments HruntimeModuleAuth' # HruntimeInstancesState HinstanceState HhostEnvAuth HhostState Hexc
     ipureexact ⟨hagree, hinBounds, globalHeapAgrees_empty _,
       dataSegmentHeapAgrees_empty _,
