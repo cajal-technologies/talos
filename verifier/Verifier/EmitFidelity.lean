@@ -68,6 +68,7 @@ def fidelityModule : Wasm.Module := {
     elemType := some .externref
     declarative := true
     funcs := [some 0, none]
+    nullItemTypes := [.ref true .noExtern]
     exprs := [[.refNullExtern (.ref true .extern)]]
     offsetExpr := [.globalGet 0]
   }]
@@ -114,6 +115,7 @@ private def emittedCommentSafetyFunctions :=
 #guard emittedModule.contains ".array ({ storage := .val (.ref false (.named \"Node\"))"
 #guard emittedModule.contains "declarative := true"
 #guard emittedModule.contains "elemType := some (.externref)"
+#guard emittedModule.contains "nullItemTypes := [.ref true (.noExtern)]"
 #guard emittedModule.contains "exprs := ["
 #guard emittedModule.contains "importedMemories := ["
 #guard emittedModule.contains "globalExports := ["

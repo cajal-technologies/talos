@@ -60,7 +60,7 @@ private def goldenModule : String := r#"{
    { min := 1, max := some 3, elemType := .externref, is64 := true }
   ],
   elements := [
-   { tableIdx := some 0, offset := some 2, offsetType := some (.i64), offsetExprPresent := true, elemType := some (.externref), declarative := true, funcs := [some 0, none], exprs := [
+   { tableIdx := some 0, offset := some 2, offsetType := some (.i64), offsetExprPresent := true, elemType := some (.externref), declarative := true, funcs := [some 0, none], nullItemTypes := [.ref true (.noExtern)], exprs := [
      [
       .refNullExtern (.ref true (.extern))
      ]
@@ -158,7 +158,7 @@ def «module» : Wasm.Module := {
     { min := 1, max := some 3, elemType := .externref, is64 := true }
   ],
   elements := [
-    { tableIdx := some 0, offset := some 2, offsetType := some (.i64), offsetExprPresent := true, elemType := some (.externref), declarative := true, funcs := [some 0, none], exprs := [
+    { tableIdx := some 0, offset := some 2, offsetType := some (.i64), offsetExprPresent := true, elemType := some (.externref), declarative := true, funcs := [some 0, none], nullItemTypes := [.ref true (.noExtern)], exprs := [
         [
           .refNullExtern (.ref true (.extern))
         ]

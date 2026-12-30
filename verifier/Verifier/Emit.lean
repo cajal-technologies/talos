@@ -583,6 +583,7 @@ private def emitElementSegment (e : Wasm.ElementSegment) : String :=
     fieldIf e.elemType.isSome "elemType" (emitOptionValueType e.elemType) ++
     fieldIf e.declarative "declarative" (reprStr e.declarative) ++
     fieldIf (!e.funcs.isEmpty) "funcs" (list (e.funcs.map emitFuncrefSlot)) ++
+    fieldIf (!e.nullItemTypes.isEmpty) "nullItemTypes" (emitValueTypes e.nullItemTypes) ++
     fieldIf (!e.exprs.isEmpty) "exprs" (recordListAt 3 (e.exprs.map (emitInstrList 4))) ++
     fieldIf (!e.offsetExpr.isEmpty) "offsetExpr" (emitInstrList 3 e.offsetExpr)
 
