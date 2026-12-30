@@ -30,6 +30,8 @@ The element at logical index `k` lives at byte address `array_ptr + 8 * k`
 Wasm's calling convention pushes arguments left-to-right, so the entry's value
 stack (top first) is `[j, i, data_length, array_ptr]`.
 
+Note: the public `Runs` spec starts from `func4InitialStore` (unlike the retired legacy spec, which held for arbitrary stores).
+
 ## Preconditions
 
 * `xs.length = len.toNat` — `len` is the slice length in elements.
